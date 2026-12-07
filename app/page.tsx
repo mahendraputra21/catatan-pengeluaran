@@ -1,0 +1,387 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { parseKalimat } from "@/lib/parser";
+import type { Pengeluaran } from "@/lib/penyimpanan/jenis";
+
+const KATEGORI = [
+  "Makan & Minum",
+  "Transportasi",
+  "Belanja",
+  "Tagihan",
+  "Kesehatan",
+  "Hiburan",
+  "Lainnya",
+];
+
+type JawabanApi = {
+  ok?: boolean;
+  pesan?: string;
+  data?: Pengeluaran[];
+};
+
+type JawabanSimpan = {
+  ok?: boolean;
+  pesan?: string;
+  data?: Pengeluaran;
+};
+
+const rupiah = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  maximumFractionDigits: 0,
+});
+
+function tanggalHariIni() {
+  const d = new Date();
+  const bulan = String(d.getMonth() + 1).padStart(2, "0");
+  const hari = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${bulan}-${hari}`;
+}
+
+function formatTanggal(iso: string) {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export default function Home() {
+  const [daftar, setDaftar] = useState<Pengeluaran[]>([]);
+  const [memuat, setMemuat] = useState(true);
+  const [pesanSistem, setPesanSistem] = useState<string | null>(null);
+
+  const [tanggal, setTanggal] = useState("");
+  const [keterangan, setKeterangan] = useState("");
+  const [kategori, setKategori] = useState(KATEGORI[0]);
+  const [jumlah, setJumlah] = useState("");
+  const [pesanForm, setPesanForm] = useState<string | null>(null);
+  const [mengirim, setMengirim] = useState(false);
+
+  const [teksCepat, setTeksCepat] = useState("");
+  const [memproses, setMemproses] = useState(false);
+  const [pesanCepat, setPesanCepat] = useState<{ tipe: "ok" | "galat"; teks: string } | null>(
+    null,
+  );
+  const [menghapus, setMenghapus] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTanggal(tanggalHariIni());
+  }, []);
+
+  const muatData = useCallback(async () => {
+    setMemuat(true);
+    setPesanSistem(null);
+    try {
+      const jawaban = await fetch("/api/pengeluaran", { cache: "no-store" });
+      const isi = (await jawaban.json()) as JawabanApi;
+      if (isi.ok) {
+        setDaftar(isi.data ?? []);
+      } else {
+        setPesanSistem(isi.pesan ?? "Data pengeluaran belum bisa dimuat.");
+      }
+    } catch {
+      setPesanSistem("Server tidak menjawab. Pastikan aplikasinya masih berjalan.");
+    } finally {
+      setMemuat(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void muatData();
+  }, [muatData]);
+
+  const urut = useMemo(
+    () =>
+      [...daftar].sort((a, b) =>
+        a.tanggal === b.tanggal ? b.id.localeCompare(a.id) : b.tanggal.localeCompare(a.tanggal),
+      ),
+    [daftar],
+  );
+
+  const totalBulanIni = useMemo(() => {
+    const awalan = tanggalHariIni().slice(0, 7);
+    return daftar
+      .filter((d) => d.tanggal.startsWith(awalan))
+      .reduce((total, d) => total + d.jumlah, 0);
+  }, [daftar]);
+
+  async function tambah(e: FormEvent) {
+    e.preventDefault();
+    const angka = Number(jumlah);
+    if (!keterangan.trim()) {
+      setPesanForm("Keterangan belum diisi.");
+      return;
+    }
+    if (!Number.isFinite(angka) || angka <= 0) {
+      setPesanForm("Jumlah harus lebih dari 0.");
+      return;
+    }
+
+    setMengirim(true);
+    setPesanForm(null);
+    try {
+      const jawaban = await fetch("/api/pengeluaran", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tanggal: tanggal || tanggalHariIni(),
+          keterangan: keterangan.trim(),
+          kategori,
+          jumlah: Math.round(angka),
+        }),
+      });
+      const isi = (await jawaban.json()) as JawabanSimpan;
+
+      if (!jawaban.ok || !isi.ok) {
+        setPesanForm(isi.pesan ?? "Catatan gagal disimpan. Coba lagi.");
+        return;
+      }
+
+      const baru = isi.data;
+      if (baru) setDaftar((lama) => [...lama, baru]);
+      setKeterangan("");
+      setJumlah("");
+    } catch {
+      setPesanForm("Tidak bisa menghubungi server. Coba lagi sebentar.");
+    } finally {
+      setMengirim(false);
+    }
+  }
+
+  async function catatCepat(e: FormEvent) {
+    e.preventDefault();
+    const hasil = parseKalimat(teksCepat);
+
+    if (!hasil.keterangan) {
+      setPesanCepat({
+        tipe: "galat",
+        teks: "Tulis dulu pengeluarannya, misal: beli kopi 10rb.",
+      });
+      return;
+    }
+    if (hasil.jumlah === null) {
+      setPesanCepat({
+        tipe: "galat",
+        teks: "Saya belum menemukan nominalnya. Sebutkan jumlahnya, misal Rp10.000 atau 10rb.",
+      });
+      return;
+    }
+
+    setMemproses(true);
+    setPesanCepat(null);
+    try {
+      const jawaban = await fetch("/api/pengeluaran", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(hasil),
+      });
+      const isi = (await jawaban.json()) as JawabanSimpan;
+
+      if (!jawaban.ok || !isi.ok) {
+        setPesanCepat({ tipe: "galat", teks: isi.pesan ?? "Catatan gagal disimpan." });
+        return;
+      }
+
+      const baru = isi.data;
+      if (baru) setDaftar((lama) => [...lama, baru]);
+      setTeksCepat("");
+      setPesanCepat({
+        tipe: "ok",
+        teks: `Tersimpan: ${hasil.keterangan} · ${hasil.kategori} · ${formatTanggal(
+          hasil.tanggal,
+        )} · ${rupiah.format(hasil.jumlah)}`,
+      });
+    } catch {
+      setPesanCepat({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setMemproses(false);
+    }
+  }
+
+  async function hapus(id: string) {
+    if (menghapus) return;
+    setMenghapus(id);
+    setPesanSistem(null);
+    try {
+      const jawaban = await fetch(`/api/pengeluaran?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const isi = (await jawaban.json()) as JawabanApi;
+      if (!jawaban.ok || !isi.ok) {
+        setPesanSistem(isi.pesan ?? "Catatan gagal dihapus.");
+        return;
+      }
+      setDaftar((lama) => lama.filter((d) => d.id !== id));
+    } catch {
+      setPesanSistem("Tidak bisa menghubungi server. Coba lagi sebentar.");
+    } finally {
+      setMenghapus(null);
+    }
+  }
+
+  return (
+    <main className="halaman">
+      <header className="kepala">
+        <div>
+          <h1>Catatan Pengeluaran</h1>
+          <p className="sub">Catat pengeluaran harian, lihat totalnya langsung.</p>
+        </div>
+        <span className="lencana">SQLite lokal</span>
+      </header>
+
+      {pesanSistem && (
+        <div className="pesan-sistem">
+          <span>{pesanSistem}</span>
+          <button type="button" className="tautan-ulang" onClick={() => void muatData()}>
+            Muat ulang
+          </button>
+        </div>
+      )}
+
+      <section className="ringkasan">
+        <div className="kartu-total">
+          <p className="label">Total bulan ini</p>
+          <p className="angka">{rupiah.format(totalBulanIni)}</p>
+        </div>
+        <div className="kartu-jumlah">
+          <p className="label">Jumlah catatan</p>
+          <p className="angka kecil">{memuat ? "…" : daftar.length}</p>
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>Catat dengan kalimat</h2>
+        <p className="petunjuk">
+          Tulis seperti mengobrol, misal <em>hari ini belanja nescaffe kopi gold Rp10.000</em>.
+          Tanggal, kategori, dan nominalnya diisi otomatis — hasilnya bisa diperiksa di Riwayat.
+        </p>
+        <form onSubmit={catatCepat} className="form">
+          <textarea
+            rows={2}
+            className="teks-cepat"
+            placeholder="Contoh: kemarin bensin pertalite 50rb"
+            value={teksCepat}
+            onChange={(e) => setTeksCepat(e.target.value)}
+            disabled={memproses}
+          />
+          <button type="submit" className="tombol-utama" disabled={memproses}>
+            {memproses ? "Menyimpan…" : "Catat otomatis"}
+          </button>
+        </form>
+        {pesanCepat && (
+          <p className={pesanCepat.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
+            {pesanCepat.teks}
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
+        <h2>Tambah pengeluaran</h2>
+        <form onSubmit={tambah} className="form">
+          <div className="baris">
+            <label className="kolom">
+              <span>Tanggal</span>
+              <input
+                type="date"
+                value={tanggal}
+                onChange={(e) => setTanggal(e.target.value)}
+                disabled={mengirim}
+                required
+              />
+            </label>
+            <label className="kolom">
+              <span>Kategori</span>
+              <select
+                value={kategori}
+                onChange={(e) => setKategori(e.target.value)}
+                disabled={mengirim}
+              >
+                {KATEGORI.map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="kolom">
+            <span>Keterangan</span>
+            <input
+              type="text"
+              placeholder="Contoh: makan siang nasi padang"
+              value={keterangan}
+              onChange={(e) => setKeterangan(e.target.value)}
+              disabled={mengirim}
+            />
+          </label>
+
+          <label className="kolom">
+            <span>Jumlah (Rp)</span>
+            <input
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              placeholder="25000"
+              value={jumlah}
+              onChange={(e) => setJumlah(e.target.value)}
+              disabled={mengirim}
+            />
+          </label>
+
+          {pesanForm && <p className="galat">{pesanForm}</p>}
+
+          <button type="submit" className="tombol-utama" disabled={mengirim}>
+            {mengirim ? "Menyimpan…" : "Simpan pengeluaran"}
+          </button>
+        </form>
+      </section>
+
+      <section className="panel">
+        <h2>Riwayat</h2>
+        {memuat ? (
+          <p className="kosong">Memuat data…</p>
+        ) : urut.length === 0 ? (
+          <p className="kosong">
+            {pesanSistem
+              ? "Riwayat belum bisa ditampilkan karena kendala di atas. Datamu tidak hilang."
+              : "Belum ada catatan. Tambahkan pengeluaran pertama kamu di atas."}
+          </p>
+        ) : (
+          <ul className="daftar">
+            {urut.map((d) => (
+              <li key={d.id} className="item">
+                <div className="item-utama">
+                  <p className="item-keterangan">{d.keterangan}</p>
+                  <p className="item-meta">
+                    <span className="chip">{d.kategori}</span>
+                    {formatTanggal(d.tanggal)}
+                  </p>
+                </div>
+                <div className="item-kanan">
+                  <p className="item-jumlah">{rupiah.format(d.jumlah)}</p>
+                  <button
+                    type="button"
+                    className="tombol-hapus"
+                    onClick={() => hapus(d.id)}
+                    disabled={menghapus !== null}
+                    aria-label={`Hapus ${d.keterangan}`}
+                  >
+                    {menghapus === d.id ? "Menghapus…" : "Hapus"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <p className="catatan">Data tersimpan di file data/pengeluaran.db di server ini.</p>
+    </main>
+  );
+}

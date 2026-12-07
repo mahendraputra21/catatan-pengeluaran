@@ -1,0 +1,15 @@
+node_modules/
+.next/
+data/
+*.db
+*.db-wal
+*.db-shm
+out/
+build/
+dist/
+*.log
+
+# kredensial — jangan pernah di-commit
+.env
+.env.local
+.env.*.local
