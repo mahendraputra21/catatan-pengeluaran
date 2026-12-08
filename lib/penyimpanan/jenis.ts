@@ -17,6 +17,20 @@ export type InputPengeluaran = {
   jumlah: number;
 };
 
+/** Kategori bawaan saat aplikasi pertama kali dipakai. */
+export const KATEGORI_DEFAULT = [
+  "Makan & Minum",
+  "Transportasi",
+  "Belanja",
+  "Tagihan",
+  "Kesehatan",
+  "Hiburan",
+  "Lainnya",
+];
+
+/** Kategori tempat catatan dipindahkan kalau kategorinya dihapus. */
+export const KATEGORI_CADANGAN = "Lainnya";
+
 export interface Penyimpanan {
   ambilSemua(): Promise<Pengeluaran[]>;
   tambah(input: InputPengeluaran): Promise<Pengeluaran>;
@@ -24,4 +38,12 @@ export interface Penyimpanan {
   ubah(id: string, input: InputPengeluaran): Promise<Pengeluaran | null>;
   /** true kalau benar-benar ada satu baris yang terhapus */
   hapus(id: string): Promise<boolean>;
+
+  /** Nama kategori yang tersedia, urut sesuai urutan dibuat. */
+  ambilKategori(): Promise<string[]>;
+  tambahKategori(nama: string): Promise<string[]>;
+  /** Ikut mengganti kategori pada catatan lama. */
+  gantiNamaKategori(lama: string, baru: string): Promise<string[]>;
+  /** Catatan dengan kategori ini dipindahkan ke "Lainnya". */
+  hapusKategori(nama: string): Promise<string[]>;
 }

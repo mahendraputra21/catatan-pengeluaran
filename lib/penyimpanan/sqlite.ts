@@ -1,11 +1,31 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { InputPengeluaran, Pengeluaran, Penyimpanan } from "./jenis";
+import {
+  KATEGORI_CADANGAN,
+  KATEGORI_DEFAULT,
+  type InputPengeluaran,
+  type Pengeluaran,
+  type Penyimpanan,
+} from "./jenis";
 
 const KOLOM = "id, tanggal, keterangan, kategori, jumlah, sumber, dibuat";
 
 let basis: Database.Database | null = null;
+
+/**
+ * Daftar kategori yang tersedia. Nama kategori yang hanya muncul di catatan lama
+ * (misalnya dari hasil catat otomatis) ikut dimasukkan supaya tidak hilang dari pilihan.
+ */
+function daftarKategori(db: Database.Database) {
+  db.prepare(
+    "INSERT OR IGNORE INTO kategori (nama) SELECT DISTINCT kategori FROM pengeluaran",
+  ).run();
+  const baris = db.prepare("SELECT nama FROM kategori ORDER BY rowid").all() as {
+    nama: string;
+  }[];
+  return baris.map((b) => b.nama);
+}
 
 function buka() {
   if (basis) return basis;
@@ -29,7 +49,21 @@ function buka() {
       dibuat     TEXT    NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_pengeluaran_tanggal ON pengeluaran (tanggal DESC);
+    CREATE INDEX IF NOT EXISTS idx_pengeluaran_kategori ON pengeluaran (kategori);
+    CREATE TABLE IF NOT EXISTS kategori (
+      nama TEXT PRIMARY KEY
+    );
   `);
+
+  // Kategori bawaan hanya diisi kalau tabelnya masih kosong.
+  const jumlah = db.prepare("SELECT COUNT(*) AS n FROM kategori").get() as { n: number };
+  if (jumlah.n === 0) {
+    const isi = db.prepare("INSERT OR IGNORE INTO kategori (nama) VALUES (?)");
+    db.transaction(() => {
+      for (const nama of KATEGORI_DEFAULT) isi.run(nama);
+    })();
+  }
+  daftarKategori(db);
 
   basis = db;
   return db;
@@ -82,5 +116,37 @@ export const sqlitePenyimpanan: Penyimpanan = {
 
   async hapus(id: string) {
     return buka().prepare("DELETE FROM pengeluaran WHERE id = ?").run(id).changes > 0;
+  },
+
+  async ambilKategori() {
+    return daftarKategori(buka());
+  },
+
+  async tambahKategori(nama: string) {
+    const db = buka();
+    db.prepare("INSERT OR IGNORE INTO kategori (nama) VALUES (?)").run(nama);
+    return daftarKategori(db);
+  },
+
+  async gantiNamaKategori(lama: string, baru: string) {
+    const db = buka();
+    db.transaction(() => {
+      db.prepare("UPDATE kategori SET nama = ? WHERE nama = ?").run(baru, lama);
+      db.prepare("UPDATE pengeluaran SET kategori = ? WHERE kategori = ?").run(baru, lama);
+    })();
+    return daftarKategori(db);
+  },
+
+  async hapusKategori(nama: string) {
+    const db = buka();
+    db.transaction(() => {
+      db.prepare("UPDATE pengeluaran SET kategori = ? WHERE kategori = ?").run(
+        KATEGORI_CADANGAN,
+        nama,
+      );
+      db.prepare("DELETE FROM kategori WHERE nama = ?").run(nama);
+      db.prepare("INSERT OR IGNORE INTO kategori (nama) VALUES (?)").run(KATEGORI_CADANGAN);
+    })();
+    return daftarKategori(db);
   },
 };

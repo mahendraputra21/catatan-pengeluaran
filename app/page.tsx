@@ -2,17 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { parseKalimat } from "@/lib/parser";
-import type { Pengeluaran } from "@/lib/penyimpanan/jenis";
-
-const KATEGORI = [
-  "Makan & Minum",
-  "Transportasi",
-  "Belanja",
-  "Tagihan",
-  "Kesehatan",
-  "Hiburan",
-  "Lainnya",
-];
+import {
+  KATEGORI_CADANGAN,
+  KATEGORI_DEFAULT,
+  type Pengeluaran,
+} from "@/lib/penyimpanan/jenis";
 
 type JawabanApi = {
   ok?: boolean;
@@ -24,6 +18,12 @@ type JawabanSimpan = {
   ok?: boolean;
   pesan?: string;
   data?: Pengeluaran;
+};
+
+type JawabanKategori = {
+  ok?: boolean;
+  pesan?: string;
+  data?: string[];
 };
 
 /** Isian yang sedang disunting di dalam daftar Riwayat. */
@@ -91,7 +91,7 @@ export default function Home() {
 
   const [tanggal, setTanggal] = useState("");
   const [keterangan, setKeterangan] = useState("");
-  const [kategori, setKategori] = useState(KATEGORI[0]);
+  const [kategori, setKategori] = useState<string>(KATEGORI_DEFAULT[0]);
   const [jumlah, setJumlah] = useState("");
   const [pesanForm, setPesanForm] = useState<string | null>(null);
   const [mengirim, setMengirim] = useState(false);
@@ -111,6 +111,18 @@ export default function Home() {
 
   /** Bulan yang sedang dilihat, format "YYYY-MM". Kosong sampai tanggal di browser siap. */
   const [bulanDipilih, setBulanDipilih] = useState("");
+
+  const [kategoriDaftar, setKategoriDaftar] = useState<string[]>([...KATEGORI_DEFAULT]);
+  const [namaKategoriBaru, setNamaKategoriBaru] = useState("");
+  const [suntingKategori, setSuntingKategori] = useState<{ lama: string; baru: string } | null>(
+    null,
+  );
+  const [konfirmasiHapusKategori, setKonfirmasiHapusKategori] = useState<string | null>(null);
+  const [sibukKategori, setSibukKategori] = useState(false);
+  const [pesanKategori, setPesanKategori] = useState<{
+    tipe: "ok" | "galat";
+    teks: string;
+  } | null>(null);
 
   useEffect(() => {
     setTanggal(tanggalHariIni());
@@ -138,6 +150,20 @@ export default function Home() {
   useEffect(() => {
     void muatData();
   }, [muatData]);
+
+  const muatKategori = useCallback(async () => {
+    try {
+      const jawaban = await fetch("/api/kategori", { cache: "no-store" });
+      const isi = (await jawaban.json()) as JawabanKategori;
+      if (isi.ok && isi.data) setKategoriDaftar(isi.data);
+    } catch {
+      // Tetap pakai daftar bawaan kalau server belum bisa dihubungi.
+    }
+  }, []);
+
+  useEffect(() => {
+    void muatKategori();
+  }, [muatKategori]);
 
   // Pilihan pengguna; sebelum efek pertama jalan, pakai bulan berjalan.
   const awalanBulan = bulanDipilih || tanggalHariIni().slice(0, 7);
@@ -170,6 +196,11 @@ export default function Home() {
 
   const totalBulanIni = bulanIni.reduce((total, d) => total + d.jumlah, 0);
   const namaBulan = formatBulan(awalanBulan);
+
+  /** Kategori yang dipakai form: kalau pilihan lama sudah dihapus, pakai yang pertama. */
+  const kategoriAktif = kategoriDaftar.includes(kategori)
+    ? kategori
+    : (kategoriDaftar[0] ?? KATEGORI_CADANGAN);
 
   /** Total per kategori bulan ini, dari yang terbesar. */
   const perKategori = useMemo(() => {
@@ -295,6 +326,123 @@ export default function Home() {
       setPesanCepat({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
     } finally {
       setMemproses(false);
+    }
+  }
+
+  async function tambahKategori(e: FormEvent) {
+    e.preventDefault();
+    const nama = namaKategoriBaru.replace(/\s+/g, " ").trim();
+    if (!nama) {
+      setPesanKategori({ tipe: "galat", teks: "Nama kategori belum diisi." });
+      return;
+    }
+
+    setSibukKategori(true);
+    setPesanKategori(null);
+    try {
+      const jawaban = await fetch("/api/kategori", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nama }),
+      });
+      const isi = (await jawaban.json()) as JawabanKategori;
+
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanKategori({ tipe: "galat", teks: isi.pesan ?? "Kategori gagal ditambahkan." });
+        return;
+      }
+
+      setKategoriDaftar(isi.data);
+      setKategori(nama);
+      setNamaKategoriBaru("");
+      setPesanKategori({ tipe: "ok", teks: `Kategori "${nama}" ditambahkan.` });
+    } catch {
+      setPesanKategori({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setSibukKategori(false);
+    }
+  }
+
+  function mulaiSuntingKategori(nama: string) {
+    setKonfirmasiHapusKategori(null);
+    setPesanKategori(null);
+    setSuntingKategori({ lama: nama, baru: nama });
+  }
+
+  async function simpanNamaKategori(e: FormEvent) {
+    e.preventDefault();
+    if (!suntingKategori) return;
+
+    const lama = suntingKategori.lama;
+    const baru = suntingKategori.baru.replace(/\s+/g, " ").trim();
+    if (!baru) {
+      setPesanKategori({ tipe: "galat", teks: "Nama baru belum diisi." });
+      return;
+    }
+    if (baru === lama) {
+      setSuntingKategori(null);
+      return;
+    }
+
+    setSibukKategori(true);
+    setPesanKategori(null);
+    try {
+      const jawaban = await fetch("/api/kategori", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lama, baru }),
+      });
+      const isi = (await jawaban.json()) as JawabanKategori;
+
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanKategori({ tipe: "galat", teks: isi.pesan ?? "Nama kategori gagal diubah." });
+        return;
+      }
+
+      setKategoriDaftar(isi.data);
+      setKategori((dipilih) => (dipilih === lama ? baru : dipilih));
+      setDaftar((lamaDaftar) =>
+        lamaDaftar.map((d) => (d.kategori === lama ? { ...d, kategori: baru } : d)),
+      );
+      setSuntingKategori(null);
+      setPesanKategori({ tipe: "ok", teks: `"${lama}" sekarang bernama "${baru}".` });
+    } catch {
+      setPesanKategori({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setSibukKategori(false);
+    }
+  }
+
+  async function hapusKategori(nama: string) {
+    if (sibukKategori) return;
+    setSibukKategori(true);
+    setPesanKategori(null);
+    try {
+      const jawaban = await fetch(`/api/kategori?nama=${encodeURIComponent(nama)}`, {
+        method: "DELETE",
+      });
+      const isi = (await jawaban.json()) as JawabanKategori;
+
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanKategori({ tipe: "galat", teks: isi.pesan ?? "Kategori gagal dihapus." });
+        return;
+      }
+
+      setKategoriDaftar(isi.data);
+      setDaftar((lamaDaftar) =>
+        lamaDaftar.map((d) =>
+          d.kategori === nama ? { ...d, kategori: KATEGORI_CADANGAN } : d,
+        ),
+      );
+      setKonfirmasiHapusKategori(null);
+      setPesanKategori({
+        tipe: "ok",
+        teks: `Kategori "${nama}" dihapus. Catatannya pindah ke ${KATEGORI_CADANGAN}.`,
+      });
+    } catch {
+      setPesanKategori({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setSibukKategori(false);
     }
   }
 
@@ -524,11 +672,11 @@ export default function Home() {
             <label className="kolom">
               <span>Kategori</span>
               <select
-                value={kategori}
+                value={kategoriAktif}
                 onChange={(e) => setKategori(e.target.value)}
                 disabled={mengirim}
               >
-                {KATEGORI.map((k) => (
+                {kategoriDaftar.map((k) => (
                   <option key={k} value={k}>
                     {k}
                   </option>
@@ -571,6 +719,129 @@ export default function Home() {
       </section>
 
       <section className="panel">
+        <h2>Kategori</h2>
+        <p className="petunjuk">
+          Kategori dipakai di pilihan form dan di grafik. Ganti nama ikut mengubah catatan lama;
+          menghapus memindahkan catatan lama ke {KATEGORI_CADANGAN}.
+        </p>
+
+        <ul className="daftar-kategori">
+          {kategoriDaftar.map((k) =>
+            suntingKategori?.lama === k ? (
+              <li key={k} className="kategori-item">
+                <form onSubmit={simpanNamaKategori} className="form-kategori">
+                  <label className="kolom">
+                    <span>Nama baru untuk {k}</span>
+                    <input
+                      type="text"
+                      value={suntingKategori.baru}
+                      onChange={(e) =>
+                        setSuntingKategori({ ...suntingKategori, baru: e.target.value })
+                      }
+                      disabled={sibukKategori}
+                      aria-label={`Nama baru untuk ${k}`}
+                    />
+                  </label>
+                  <div className="aksi">
+                    <button
+                      type="submit"
+                      className="tombol-utama tombol-kecil"
+                      disabled={sibukKategori}
+                    >
+                      {sibukKategori ? "Menyimpan…" : "Simpan"}
+                    </button>
+                    <button
+                      type="button"
+                      className="tombol-batal"
+                      onClick={() => setSuntingKategori(null)}
+                      disabled={sibukKategori}
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              </li>
+            ) : (
+              <li key={k} className="kategori-item">
+                <span className="kategori-nama">{k}</span>
+                {konfirmasiHapusKategori === k ? (
+                  <div className="konfirmasi">
+                    <p className="konfirmasi-teks">
+                      Hapus kategori ini? Catatan lama pindah ke {KATEGORI_CADANGAN}.
+                    </p>
+                    <div className="aksi">
+                      <button
+                        type="button"
+                        className="tombol-hapus-tegas"
+                        onClick={() => void hapusKategori(k)}
+                        disabled={sibukKategori}
+                      >
+                        {sibukKategori ? "Menghapus…" : "Ya, hapus"}
+                      </button>
+                      <button
+                        type="button"
+                        className="tombol-batal"
+                        onClick={() => setKonfirmasiHapusKategori(null)}
+                        disabled={sibukKategori}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="aksi">
+                    <button
+                      type="button"
+                      className="tombol-mini"
+                      onClick={() => mulaiSuntingKategori(k)}
+                      disabled={sibukKategori}
+                      aria-label={`Ganti nama ${k}`}
+                    >
+                      Ubah nama
+                    </button>
+                    <button
+                      type="button"
+                      className="tombol-hapus"
+                      onClick={() => {
+                        setSuntingKategori(null);
+                        setKonfirmasiHapusKategori(k);
+                      }}
+                      disabled={sibukKategori}
+                      aria-label={`Hapus kategori ${k}`}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+
+        <form onSubmit={tambahKategori} className="form-kategori form-kategori-baru">
+          <label className="kolom">
+            <span>Tambah kategori</span>
+            <input
+              type="text"
+              placeholder="Contoh: Pendidikan"
+              value={namaKategoriBaru}
+              onChange={(e) => setNamaKategoriBaru(e.target.value)}
+              disabled={sibukKategori}
+            />
+          </label>
+          <button type="submit" className="tombol-utama tombol-kecil" disabled={sibukKategori}>
+            {sibukKategori ? "Menyimpan…" : "Tambah"}
+          </button>
+        </form>
+
+        {pesanKategori && (
+          <p className={pesanKategori.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
+            {pesanKategori.teks}
+          </p>
+        )}
+      </section>
+
+      <section className="panel">
         <h2>Riwayat {namaBulan}</h2>
         {memuat ? (
           <p className="kosong">Memuat data…</p>
@@ -606,7 +877,7 @@ export default function Home() {
                           onChange={(e) => setSunting({ ...sunting, kategori: e.target.value })}
                           disabled={menyimpanSunting}
                         >
-                          {[...new Set([...KATEGORI, d.kategori])].map((k) => (
+                          {[...new Set([...kategoriDaftar, d.kategori])].map((k) => (
                             <option key={k} value={k}>
                               {k}
                             </option>
@@ -723,6 +994,21 @@ export default function Home() {
             )}
           </ul>
         )}
+      </section>
+
+      <section className="panel">
+        <h2>Cadangkan data</h2>
+        <p className="petunjuk">
+          Unduh semua catatan dari semua bulan sebagai file CSV. Bisa dibuka di Excel atau Google
+          Sheets, dan bisa disimpan sebagai cadangan atau dipindah ke aplikasi lain.
+        </p>
+        <a className="tombol-unduh" href="/api/ekspor" download>
+          {memuat ? "Unduh CSV" : `Unduh CSV (${daftar.length} catatan)`}
+        </a>
+        <p className="petunjuk catatan-unduh">
+          File memakai pemisah titik koma (;) supaya angka tidak tertukar saat dibuka di Excel
+          Indonesia.
+        </p>
       </section>
 
       <p className="catatan">Data tersimpan di file data/pengeluaran.db di server ini.</p>
