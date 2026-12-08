@@ -41,6 +41,25 @@ const rupiah = new Intl.NumberFormat("id-ID", {
   maximumFractionDigits: 0,
 });
 
+/** Jumlahkan jumlah uang per kunci (kategori atau tanggal) dalam satu kali lintas data. */
+function jumlahkan(data: Pengeluaran[], kunci: (d: Pengeluaran) => string) {
+  const hasil = new Map<string, number>();
+  for (const d of data) hasil.set(kunci(d), (hasil.get(kunci(d)) ?? 0) + d.jumlah);
+  return hasil;
+}
+
+/** Tinggi/lebar batang terhadap nilai terbesar; 0% kalau belum ada nilai sama sekali. */
+function persen(nilai: number, terbesar: number) {
+  return `${terbesar > 0 ? (nilai / terbesar) * 100 : 0}%`;
+}
+
+/** "Desember 2026" dari awalan tanggal "2026-12". */
+function formatBulan(awalan: string) {
+  const d = new Date(`${awalan}-01T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "bulan ini";
+  return d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+}
+
 function tanggalHariIni() {
   const d = new Date();
   const bulan = String(d.getMonth() + 1).padStart(2, "0");
@@ -124,23 +143,12 @@ export default function Home() {
     [daftar, awalanBulan],
   );
 
-  const totalBulanIni = useMemo(
-    () => bulanIni.reduce((total, d) => total + d.jumlah, 0),
-    [bulanIni],
-  );
-
-  const namaBulan = useMemo(() => {
-    const d = new Date(`${awalanBulan}-01T00:00:00`);
-    if (Number.isNaN(d.getTime())) return "bulan ini";
-    return d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
-  }, [awalanBulan]);
+  const totalBulanIni = bulanIni.reduce((total, d) => total + d.jumlah, 0);
+  const namaBulan = formatBulan(awalanBulan);
 
   /** Total per kategori bulan ini, dari yang terbesar. */
   const perKategori = useMemo(() => {
-    const jumlah = new Map<string, number>();
-    for (const d of bulanIni) {
-      jumlah.set(d.kategori, (jumlah.get(d.kategori) ?? 0) + d.jumlah);
-    }
+    const jumlah = jumlahkan(bulanIni, (d) => d.kategori);
     return [...jumlah.entries()]
       .map(([kategori, nilai]) => ({ kategori, nilai }))
       .sort((a, b) => b.nilai - a.nilai);
@@ -148,11 +156,7 @@ export default function Home() {
 
   /** Total per tanggal 1..akhir bulan, termasuk hari yang belum ada catatannya. */
   const perHari = useMemo(() => {
-    const jumlah = new Map<string, number>();
-    for (const d of bulanIni) {
-      jumlah.set(d.tanggal, (jumlah.get(d.tanggal) ?? 0) + d.jumlah);
-    }
-
+    const jumlah = jumlahkan(bulanIni, (d) => d.tanggal);
     const [tahun, bulan] = awalanBulan.split("-").map(Number);
     const jumlahHari = new Date(tahun, bulan, 0).getDate();
     return Array.from({ length: jumlahHari }, (_, i) => {
@@ -390,7 +394,7 @@ export default function Home() {
                     <div className="gk-trek">
                       <div
                         className="gk-isi"
-                        style={{ width: `${(k.nilai / terbesarKategori) * 100}%` }}
+                        style={{ width: persen(k.nilai, terbesarKategori) }}
                       />
                     </div>
                   </li>
@@ -409,7 +413,7 @@ export default function Home() {
                     >
                       <div
                         className={h.nilai === 0 ? "gh-batang kosong" : "gh-batang"}
-                        style={{ height: `${(h.nilai / terbesarHari) * 100}%` }}
+                        style={{ height: persen(h.nilai, terbesarHari) }}
                       />
                     </div>
                     <span className="gh-label">{h.hari === 1 || h.hari % 5 === 0 ? h.hari : ""}</span>
