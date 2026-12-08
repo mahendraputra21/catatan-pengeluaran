@@ -53,6 +53,13 @@ function persen(nilai: number, terbesar: number) {
   return `${terbesar > 0 ? (nilai / terbesar) * 100 : 0}%`;
 }
 
+/** "2026-11" dari "2026-12"; Januari mundur ke Desember tahun sebelumnya. */
+function bulanSebelumnya(awalan: string) {
+  const [tahun, bulan] = awalan.split("-").map(Number);
+  const d = new Date(tahun, bulan - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
 /** "Desember 2026" dari awalan tanggal "2026-12". */
 function formatBulan(awalan: string) {
   const d = new Date(`${awalan}-01T00:00:00`);
@@ -102,8 +109,12 @@ export default function Home() {
   const [konfirmasiHapus, setKonfirmasiHapus] = useState<string | null>(null);
   const [menghapus, setMenghapus] = useState<string | null>(null);
 
+  /** Bulan yang sedang dilihat, format "YYYY-MM". Kosong sampai tanggal di browser siap. */
+  const [bulanDipilih, setBulanDipilih] = useState("");
+
   useEffect(() => {
     setTanggal(tanggalHariIni());
+    setBulanDipilih(tanggalHariIni().slice(0, 7));
   }, []);
 
   const muatData = useCallback(async () => {
@@ -136,12 +147,25 @@ export default function Home() {
     [daftar],
   );
 
-  const awalanBulan = tanggalHariIni().slice(0, 7);
+  // Pilihan pengguna; sebelum efek pertama jalan, pakai bulan berjalan.
+  const awalanBulan = bulanDipilih || tanggalHariIni().slice(0, 7);
 
   const bulanIni = useMemo(
     () => daftar.filter((d) => d.tanggal.startsWith(awalanBulan)),
     [daftar, awalanBulan],
   );
+
+  /** Bulan yang bisa dipilih: bulan berjalan, bulan lalu, dan semua bulan yang punya catatan. */
+  const pilihanBulan = useMemo(() => {
+    const sekarang = tanggalHariIni().slice(0, 7);
+    const bulan = new Set(daftar.map((d) => d.tanggal.slice(0, 7)));
+    bulan.add(sekarang);
+    bulan.add(bulanSebelumnya(sekarang));
+    bulan.add(awalanBulan);
+    return [...bulan]
+      .filter((b) => /^\d{4}-\d{2}$/.test(b))
+      .sort((a, b) => b.localeCompare(a));
+  }, [daftar, awalanBulan]);
 
   const totalBulanIni = bulanIni.reduce((total, d) => total + d.jumlah, 0);
   const namaBulan = formatBulan(awalanBulan);
@@ -366,20 +390,38 @@ export default function Home() {
 
       <section className="ringkasan">
         <div className="kartu-total">
-          <p className="label">Total bulan ini</p>
+          <p className="label">Total {namaBulan}</p>
           <p className="angka">{rupiah.format(totalBulanIni)}</p>
         </div>
         <div className="kartu-jumlah">
           <p className="label">Jumlah catatan</p>
-          <p className="angka kecil">{memuat ? "…" : daftar.length}</p>
+          <p className="angka kecil">{memuat ? "…" : bulanIni.length}</p>
         </div>
       </section>
 
       <section className="panel">
-        <h2>Grafik bulan ini</h2>
+        <div className="panel-kepala">
+          <h2>Grafik per bulan</h2>
+          <label className="pilih-bulan">
+            <span>Bulan</span>
+            <select
+              value={awalanBulan}
+              onChange={(e) => setBulanDipilih(e.target.value)}
+              disabled={memuat}
+            >
+              {pilihanBulan.map((b) => (
+                <option key={b} value={b}>
+                  {formatBulan(b)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <p className="petunjuk">Ringkasan {namaBulan} dari catatan di Riwayat.</p>
         {bulanIni.length === 0 ? (
-          <p className="kosong">Belum ada pengeluaran bulan ini, jadi belum ada yang bisa digambar.</p>
+          <p className="kosong">
+            Belum ada pengeluaran di {namaBulan}, jadi belum ada yang bisa digambar.
+          </p>
         ) : (
           <>
             <div className="grafik-blok">

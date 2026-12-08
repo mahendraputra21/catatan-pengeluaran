@@ -456,6 +456,34 @@ select:focus {
 
 /* --- Grafik (digambar dengan CSS, tanpa library) --- */
 
+.panel-kepala {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.panel-kepala h2 {
+  margin: 0;
+}
+
+.pilih-bulan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--teks-lembut);
+}
+
+.pilih-bulan select {
+  width: auto;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  border-radius: 9px;
+}
+
 .sub-judul {
   margin: 0 0 10px;
   font-size: 0.82rem;
