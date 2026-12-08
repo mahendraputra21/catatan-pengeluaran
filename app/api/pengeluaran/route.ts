@@ -70,7 +70,8 @@ async function bacaJson(request: Request): Promise<unknown> {
 
 export async function GET() {
   try {
-    const data = await penyimpanan.ambilSemua();
+    const simpan = await penyimpanan();
+    const data = await simpan.ambilSemua();
     return NextResponse.json({ ok: true, data });
   } catch (error) {
     console.error("[pengeluaran] gagal membaca data:", error);
@@ -94,7 +95,8 @@ export async function POST(request: Request) {
   if (!periksa.ok) return periksa.jawaban;
 
   try {
-    const data = await penyimpanan.tambah(periksa.isi);
+    const simpan = await penyimpanan();
+    const data = await simpan.tambah(periksa.isi);
     return NextResponse.json({ ok: true, data }, { status: 201 });
   } catch (error) {
     console.error("[pengeluaran] gagal menyimpan:", error);
@@ -122,7 +124,8 @@ export async function PUT(request: Request) {
   }
 
   try {
-    const data = await penyimpanan.ubah(periksa.id, periksa.isi);
+    const simpan = await penyimpanan();
+    const data = await simpan.ubah(periksa.id, periksa.isi);
     if (!data) {
       return NextResponse.json(
         { ok: false, pesan: "Catatan itu sudah tidak ada." },
@@ -143,7 +146,8 @@ export async function DELETE(request: Request) {
   }
 
   try {
-    const terhapus = await penyimpanan.hapus(id);
+    const simpan = await penyimpanan();
+    const terhapus = await simpan.hapus(id);
     if (!terhapus) {
       return NextResponse.json(
         { ok: false, pesan: "Catatan itu sudah tidak ada." },

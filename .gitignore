@@ -16,3 +16,6 @@ dist/
 
 # artefak build TypeScript
 *.tsbuildinfo
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
