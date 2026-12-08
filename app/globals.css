@@ -454,6 +454,104 @@ select:focus {
   text-align: center;
 }
 
+/* --- Grafik (digambar dengan CSS, tanpa library) --- */
+
+.sub-judul {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--teks-lembut);
+}
+
+.grafik-blok + .grafik-blok {
+  margin-top: 20px;
+}
+
+.grafik-kategori {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gk-baris {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+}
+
+.gk-nama {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gk-nilai {
+  flex: none;
+  color: var(--teks-lembut);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gk-trek {
+  height: 8px;
+  background: #eef1f5;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.gk-isi {
+  height: 100%;
+  background: var(--aksen);
+  border-radius: 999px;
+  min-width: 3px;
+}
+
+.grafik-harian {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.gh-kolom {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gh-area {
+  height: 92px;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--garis);
+}
+
+.gh-batang {
+  width: 100%;
+  background: var(--aksen);
+  border-radius: 3px 3px 0 0;
+}
+
+.gh-batang.kosong {
+  height: 2px !important;
+  background: #eef1f5;
+  border-radius: 0;
+}
+
+.gh-label {
+  height: 12px;
+  font-size: 0.6rem;
+  line-height: 1;
+  text-align: center;
+  color: var(--teks-lembut);
+}
+
 @media (max-width: 480px) {
   .ringkasan {
     grid-template-columns: 1fr 1fr;

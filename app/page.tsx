@@ -117,12 +117,52 @@ export default function Home() {
     [daftar],
   );
 
-  const totalBulanIni = useMemo(() => {
-    const awalan = tanggalHariIni().slice(0, 7);
-    return daftar
-      .filter((d) => d.tanggal.startsWith(awalan))
-      .reduce((total, d) => total + d.jumlah, 0);
-  }, [daftar]);
+  const awalanBulan = tanggalHariIni().slice(0, 7);
+
+  const bulanIni = useMemo(
+    () => daftar.filter((d) => d.tanggal.startsWith(awalanBulan)),
+    [daftar, awalanBulan],
+  );
+
+  const totalBulanIni = useMemo(
+    () => bulanIni.reduce((total, d) => total + d.jumlah, 0),
+    [bulanIni],
+  );
+
+  const namaBulan = useMemo(() => {
+    const d = new Date(`${awalanBulan}-01T00:00:00`);
+    if (Number.isNaN(d.getTime())) return "bulan ini";
+    return d.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+  }, [awalanBulan]);
+
+  /** Total per kategori bulan ini, dari yang terbesar. */
+  const perKategori = useMemo(() => {
+    const jumlah = new Map<string, number>();
+    for (const d of bulanIni) {
+      jumlah.set(d.kategori, (jumlah.get(d.kategori) ?? 0) + d.jumlah);
+    }
+    return [...jumlah.entries()]
+      .map(([kategori, nilai]) => ({ kategori, nilai }))
+      .sort((a, b) => b.nilai - a.nilai);
+  }, [bulanIni]);
+
+  /** Total per tanggal 1..akhir bulan, termasuk hari yang belum ada catatannya. */
+  const perHari = useMemo(() => {
+    const jumlah = new Map<string, number>();
+    for (const d of bulanIni) {
+      jumlah.set(d.tanggal, (jumlah.get(d.tanggal) ?? 0) + d.jumlah);
+    }
+
+    const [tahun, bulan] = awalanBulan.split("-").map(Number);
+    const jumlahHari = new Date(tahun, bulan, 0).getDate();
+    return Array.from({ length: jumlahHari }, (_, i) => {
+      const tanggal = `${awalanBulan}-${String(i + 1).padStart(2, "0")}`;
+      return { hari: i + 1, tanggal, nilai: jumlah.get(tanggal) ?? 0 };
+    });
+  }, [bulanIni, awalanBulan]);
+
+  const terbesarKategori = perKategori[0]?.nilai ?? 0;
+  const terbesarHari = perHari.reduce((maks, h) => Math.max(maks, h.nilai), 0);
 
   async function tambah(e: FormEvent) {
     e.preventDefault();
@@ -329,6 +369,56 @@ export default function Home() {
           <p className="label">Jumlah catatan</p>
           <p className="angka kecil">{memuat ? "…" : daftar.length}</p>
         </div>
+      </section>
+
+      <section className="panel">
+        <h2>Grafik bulan ini</h2>
+        <p className="petunjuk">Ringkasan {namaBulan} dari catatan di Riwayat.</p>
+        {bulanIni.length === 0 ? (
+          <p className="kosong">Belum ada pengeluaran bulan ini, jadi belum ada yang bisa digambar.</p>
+        ) : (
+          <>
+            <div className="grafik-blok">
+              <h3 className="sub-judul">Total per kategori</h3>
+              <ul className="grafik-kategori">
+                {perKategori.map((k) => (
+                  <li key={k.kategori}>
+                    <div className="gk-baris">
+                      <span className="gk-nama">{k.kategori}</span>
+                      <span className="gk-nilai">{rupiah.format(k.nilai)}</span>
+                    </div>
+                    <div className="gk-trek">
+                      <div
+                        className="gk-isi"
+                        style={{ width: `${(k.nilai / terbesarKategori) * 100}%` }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="grafik-blok">
+              <h3 className="sub-judul">Total per hari</h3>
+              <div className="grafik-harian">
+                {perHari.map((h) => (
+                  <div className="gh-kolom" key={h.tanggal}>
+                    <div
+                      className="gh-area"
+                      title={`${formatTanggal(h.tanggal)}: ${rupiah.format(h.nilai)}`}
+                    >
+                      <div
+                        className={h.nilai === 0 ? "gh-batang kosong" : "gh-batang"}
+                        style={{ height: `${(h.nilai / terbesarHari) * 100}%` }}
+                      />
+                    </div>
+                    <span className="gh-label">{h.hari === 1 || h.hari % 5 === 0 ? h.hari : ""}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       <section className="panel">
