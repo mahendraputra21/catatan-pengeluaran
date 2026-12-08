@@ -139,20 +139,21 @@ export default function Home() {
     void muatData();
   }, [muatData]);
 
-  const urut = useMemo(
-    () =>
-      [...daftar].sort((a, b) =>
-        a.tanggal === b.tanggal ? b.id.localeCompare(a.id) : b.tanggal.localeCompare(a.tanggal),
-      ),
-    [daftar],
-  );
-
   // Pilihan pengguna; sebelum efek pertama jalan, pakai bulan berjalan.
   const awalanBulan = bulanDipilih || tanggalHariIni().slice(0, 7);
 
   const bulanIni = useMemo(
     () => daftar.filter((d) => d.tanggal.startsWith(awalanBulan)),
     [daftar, awalanBulan],
+  );
+
+  /** Riwayat bulan yang sedang dilihat, terbaru di atas. */
+  const urut = useMemo(
+    () =>
+      [...bulanIni].sort((a, b) =>
+        a.tanggal === b.tanggal ? b.id.localeCompare(a.id) : b.tanggal.localeCompare(a.tanggal),
+      ),
+    [bulanIni],
   );
 
   /** Bulan yang bisa dipilih: bulan berjalan, bulan lalu, dan semua bulan yang punya catatan. */
@@ -192,6 +193,12 @@ export default function Home() {
   const terbesarKategori = perKategori[0]?.nilai ?? 0;
   const terbesarHari = perHari.reduce((maks, h) => Math.max(maks, h.nilai), 0);
 
+  /** Pindahkan tampilan ke bulan catatan yang barusan disimpan, supaya tidak terlihat "hilang". */
+  function tampilkanBulan(tanggalCatatan: string) {
+    const bulan = tanggalCatatan.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(bulan) && bulan !== awalanBulan) setBulanDipilih(bulan);
+  }
+
   async function tambah(e: FormEvent) {
     e.preventDefault();
     const angka = Number(jumlah);
@@ -225,7 +232,10 @@ export default function Home() {
       }
 
       const baru = isi.data;
-      if (baru) setDaftar((lama) => [...lama, baru]);
+      if (baru) {
+        setDaftar((lama) => [...lama, baru]);
+        tampilkanBulan(baru.tanggal);
+      }
       setKeterangan("");
       setJumlah("");
     } catch {
@@ -270,7 +280,10 @@ export default function Home() {
       }
 
       const baru = isi.data;
-      if (baru) setDaftar((lama) => [...lama, baru]);
+      if (baru) {
+        setDaftar((lama) => [...lama, baru]);
+        tampilkanBulan(baru.tanggal);
+      }
       setTeksCepat("");
       setPesanCepat({
         tipe: "ok",
@@ -339,6 +352,7 @@ export default function Home() {
 
       const diperbarui = isi.data;
       setDaftar((lama) => lama.map((d) => (d.id === diperbarui.id ? diperbarui : d)));
+      tampilkanBulan(diperbarui.tanggal);
       setSunting(null);
     } catch {
       setGalatSunting("Tidak bisa menghubungi server. Coba lagi sebentar.");
@@ -557,14 +571,16 @@ export default function Home() {
       </section>
 
       <section className="panel">
-        <h2>Riwayat</h2>
+        <h2>Riwayat {namaBulan}</h2>
         {memuat ? (
           <p className="kosong">Memuat data…</p>
         ) : urut.length === 0 ? (
           <p className="kosong">
             {pesanSistem
               ? "Riwayat belum bisa ditampilkan karena kendala di atas. Datamu tidak hilang."
-              : "Belum ada catatan. Tambahkan pengeluaran pertama kamu di atas."}
+              : daftar.length === 0
+                ? "Belum ada catatan. Tambahkan pengeluaran pertama kamu di atas."
+                : `Belum ada catatan di ${namaBulan}.`}
           </p>
         ) : (
           <ul className="daftar">
