@@ -345,7 +345,8 @@ select:focus {
   white-space: nowrap;
 }
 
-.tombol-hapus {
+.tombol-hapus,
+.tombol-mini {
   font: inherit;
   font-size: 0.75rem;
   color: var(--teks-lembut);
@@ -356,8 +357,94 @@ select:focus {
   text-decoration: underline;
 }
 
+.tombol-hapus:hover,
+.tombol-mini:hover {
+  color: var(--aksen);
+}
+
 .tombol-hapus:hover {
   color: var(--bahaya);
+}
+
+.aksi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.item-kanan .aksi {
+  justify-content: flex-end;
+}
+
+.item-sunting {
+  display: block;
+  padding: 14px 0;
+}
+
+.item-sunting .baris {
+  grid-template-columns: 1fr 1fr;
+}
+
+.tombol-kecil {
+  font-size: 0.82rem;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.tombol-batal {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--teks-lembut);
+  background: #ffffff;
+  border: 1px solid var(--garis);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.tombol-batal:hover {
+  background: #f6f7f9;
+}
+
+.tombol-hapus-tegas {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--bahaya);
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.tombol-hapus-tegas:hover {
+  background: #98180f;
+}
+
+.tombol-hapus:disabled,
+.tombol-mini:disabled,
+.tombol-batal:disabled,
+.tombol-hapus-tegas:disabled {
+  color: #97a3af;
+  background: #f6f7f9;
+  cursor: not-allowed;
+}
+
+.konfirmasi {
+  background: #fff5f4;
+  border: 1px solid #f3c7c2;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.konfirmasi-teks {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  color: var(--bahaya);
+  white-space: nowrap;
 }
 
 .catatan {

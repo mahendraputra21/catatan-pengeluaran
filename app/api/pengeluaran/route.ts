@@ -4,6 +4,70 @@ import { pesanRamah } from "@/lib/pesan-error";
 
 export const runtime = "nodejs";
 
+type HasilValidasi =
+  | { ok: true; id: string; isi: { tanggal: string; keterangan: string; kategori: string; jumlah: number } }
+  | { ok: false; jawaban: NextResponse };
+
+/** Aturan isian sama untuk catatan baru maupun yang disunting. */
+function periksaIsian(mentah: unknown): HasilValidasi {
+  // Tanpa pemeriksaan ini, body "null" akan melempar TypeError dan menjadi 500.
+  if (typeof mentah !== "object" || mentah === null || Array.isArray(mentah)) {
+    return {
+      ok: false,
+      jawaban: NextResponse.json(
+        { ok: false, pesan: "Data yang dikirim harus berupa objek pengeluaran." },
+        { status: 400 },
+      ),
+    };
+  }
+
+  const isi = mentah as Record<string, unknown>;
+  const id = String(isi.id ?? "").trim();
+  const keterangan = String(isi.keterangan ?? "").trim();
+  const kategori = String(isi.kategori ?? "Lainnya").trim() || "Lainnya";
+  const tanggal = String(isi.tanggal ?? "").trim();
+  const jumlah = Number(isi.jumlah);
+
+  if (!keterangan) {
+    return {
+      ok: false,
+      jawaban: NextResponse.json({ ok: false, pesan: "Keterangan belum diisi." }, { status: 400 }),
+    };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+    return {
+      ok: false,
+      jawaban: NextResponse.json(
+        { ok: false, pesan: "Format tanggal tidak dikenali." },
+        { status: 400 },
+      ),
+    };
+  }
+  if (!Number.isFinite(jumlah) || jumlah <= 0) {
+    return {
+      ok: false,
+      jawaban: NextResponse.json(
+        { ok: false, pesan: "Jumlah harus lebih dari 0." },
+        { status: 400 },
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    id,
+    isi: { tanggal, keterangan, kategori, jumlah: Math.round(jumlah) },
+  };
+}
+
+async function bacaJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    return undefined;
+  }
+}
+
 export async function GET() {
   try {
     const data = await penyimpanan.ambilSemua();
@@ -18,51 +82,56 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let mentah: unknown;
-  try {
-    mentah = await request.json();
-  } catch {
+  const mentah = await bacaJson(request);
+  if (mentah === undefined) {
     return NextResponse.json(
       { ok: false, pesan: "Data yang dikirim tidak bisa dibaca." },
       { status: 400 },
     );
   }
 
-  // Tanpa pemeriksaan ini, body "null" akan melempar TypeError dan menjadi 500.
-  if (typeof mentah !== "object" || mentah === null || Array.isArray(mentah)) {
+  const periksa = periksaIsian(mentah);
+  if (!periksa.ok) return periksa.jawaban;
+
+  try {
+    const data = await penyimpanan.tambah(periksa.isi);
+    return NextResponse.json({ ok: true, data }, { status: 201 });
+  } catch (error) {
+    console.error("[pengeluaran] gagal menyimpan:", error);
+    return NextResponse.json({ ok: false, pesan: pesanRamah(error) }, { status: 502 });
+  }
+}
+
+export async function PUT(request: Request) {
+  const mentah = await bacaJson(request);
+  if (mentah === undefined) {
     return NextResponse.json(
-      { ok: false, pesan: "Data yang dikirim harus berupa objek pengeluaran." },
+      { ok: false, pesan: "Data yang dikirim tidak bisa dibaca." },
       { status: 400 },
     );
   }
 
-  const isi = mentah as Record<string, unknown>;
+  const periksa = periksaIsian(mentah);
+  if (!periksa.ok) return periksa.jawaban;
 
-  const keterangan = String(isi.keterangan ?? "").trim();
-  const kategori = String(isi.kategori ?? "Lainnya").trim() || "Lainnya";
-  const tanggal = String(isi.tanggal ?? "").trim();
-  const jumlah = Number(isi.jumlah);
-
-  if (!keterangan) {
-    return NextResponse.json({ ok: false, pesan: "Keterangan belum diisi." }, { status: 400 });
-  }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
-    return NextResponse.json({ ok: false, pesan: "Format tanggal tidak dikenali." }, { status: 400 });
-  }
-  if (!Number.isFinite(jumlah) || jumlah <= 0) {
-    return NextResponse.json({ ok: false, pesan: "Jumlah harus lebih dari 0." }, { status: 400 });
+  if (!periksa.id) {
+    return NextResponse.json(
+      { ok: false, pesan: "ID catatan tidak ada." },
+      { status: 400 },
+    );
   }
 
   try {
-    const data = await penyimpanan.tambah({
-      tanggal,
-      keterangan,
-      kategori,
-      jumlah: Math.round(jumlah),
-    });
-    return NextResponse.json({ ok: true, data }, { status: 201 });
+    const data = await penyimpanan.ubah(periksa.id, periksa.isi);
+    if (!data) {
+      return NextResponse.json(
+        { ok: false, pesan: "Catatan itu sudah tidak ada." },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ ok: true, data });
   } catch (error) {
-    console.error("[pengeluaran] gagal menyimpan:", error);
+    console.error("[pengeluaran] gagal menyunting:", error);
     return NextResponse.json({ ok: false, pesan: pesanRamah(error) }, { status: 502 });
   }
 }

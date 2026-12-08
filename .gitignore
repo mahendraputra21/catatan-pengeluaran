@@ -13,3 +13,6 @@ dist/
 .env
 .env.local
 .env.*.local
+
+# artefak build TypeScript
+*.tsbuildinfo

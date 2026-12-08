@@ -26,6 +26,15 @@ type JawabanSimpan = {
   data?: Pengeluaran;
 };
 
+/** Isian yang sedang disunting di dalam daftar Riwayat. */
+type DrafSunting = {
+  id: string;
+  tanggal: string;
+  keterangan: string;
+  kategori: string;
+  jumlah: string;
+};
+
 const rupiah = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -66,6 +75,12 @@ export default function Home() {
   const [pesanCepat, setPesanCepat] = useState<{ tipe: "ok" | "galat"; teks: string } | null>(
     null,
   );
+
+  const [sunting, setSunting] = useState<DrafSunting | null>(null);
+  const [menyimpanSunting, setMenyimpanSunting] = useState(false);
+  const [galatSunting, setGalatSunting] = useState<string | null>(null);
+
+  const [konfirmasiHapus, setKonfirmasiHapus] = useState<string | null>(null);
   const [menghapus, setMenghapus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -202,6 +217,68 @@ export default function Home() {
     }
   }
 
+  function mulaiSunting(d: Pengeluaran) {
+    setKonfirmasiHapus(null);
+    setGalatSunting(null);
+    setSunting({
+      id: d.id,
+      tanggal: d.tanggal,
+      keterangan: d.keterangan,
+      kategori: d.kategori,
+      jumlah: String(d.jumlah),
+    });
+  }
+
+  function batalSunting() {
+    setSunting(null);
+    setGalatSunting(null);
+  }
+
+  async function simpanSunting(e: FormEvent) {
+    e.preventDefault();
+    if (!sunting) return;
+
+    const angka = Number(sunting.jumlah);
+    if (!sunting.keterangan.trim()) {
+      setGalatSunting("Keterangan belum diisi.");
+      return;
+    }
+    if (!Number.isFinite(angka) || angka <= 0) {
+      setGalatSunting("Jumlah harus lebih dari 0.");
+      return;
+    }
+
+    setMenyimpanSunting(true);
+    setGalatSunting(null);
+    try {
+      const jawaban = await fetch("/api/pengeluaran", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: sunting.id,
+          tanggal: sunting.tanggal || tanggalHariIni(),
+          keterangan: sunting.keterangan.trim(),
+          kategori: sunting.kategori,
+          jumlah: Math.round(angka),
+        }),
+      });
+      const isi = (await jawaban.json()) as JawabanSimpan;
+
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setGalatSunting(isi.pesan ?? "Perubahan gagal disimpan. Coba lagi.");
+        return;
+      }
+
+      const diperbarui = isi.data;
+      setDaftar((lama) => lama.map((d) => (d.id === diperbarui.id ? diperbarui : d)));
+      setSunting(null);
+    } catch {
+      setGalatSunting("Tidak bisa menghubungi server. Coba lagi sebentar.");
+    } finally {
+      setMenyimpanSunting(false);
+    }
+  }
+
   async function hapus(id: string) {
     if (menghapus) return;
     setMenghapus(id);
@@ -216,6 +293,7 @@ export default function Home() {
         return;
       }
       setDaftar((lama) => lama.filter((d) => d.id !== id));
+      setKonfirmasiHapus(null);
     } catch {
       setPesanSistem("Tidak bisa menghubungi server. Coba lagi sebentar.");
     } finally {
@@ -354,29 +432,143 @@ export default function Home() {
           </p>
         ) : (
           <ul className="daftar">
-            {urut.map((d) => (
-              <li key={d.id} className="item">
-                <div className="item-utama">
-                  <p className="item-keterangan">{d.keterangan}</p>
-                  <p className="item-meta">
-                    <span className="chip">{d.kategori}</span>
-                    {formatTanggal(d.tanggal)}
-                  </p>
-                </div>
-                <div className="item-kanan">
-                  <p className="item-jumlah">{rupiah.format(d.jumlah)}</p>
-                  <button
-                    type="button"
-                    className="tombol-hapus"
-                    onClick={() => hapus(d.id)}
-                    disabled={menghapus !== null}
-                    aria-label={`Hapus ${d.keterangan}`}
-                  >
-                    {menghapus === d.id ? "Menghapus…" : "Hapus"}
-                  </button>
-                </div>
-              </li>
-            ))}
+            {urut.map((d) =>
+              sunting?.id === d.id ? (
+                <li key={d.id} className="item item-sunting">
+                  <form onSubmit={simpanSunting} className="form">
+                    <div className="baris">
+                      <label className="kolom">
+                        <span>Tanggal</span>
+                        <input
+                          type="date"
+                          value={sunting.tanggal}
+                          onChange={(e) => setSunting({ ...sunting, tanggal: e.target.value })}
+                          disabled={menyimpanSunting}
+                          required
+                        />
+                      </label>
+                      <label className="kolom">
+                        <span>Kategori</span>
+                        <select
+                          value={sunting.kategori}
+                          onChange={(e) => setSunting({ ...sunting, kategori: e.target.value })}
+                          disabled={menyimpanSunting}
+                        >
+                          {[...new Set([...KATEGORI, d.kategori])].map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="kolom">
+                      <span>Keterangan</span>
+                      <input
+                        type="text"
+                        value={sunting.keterangan}
+                        onChange={(e) => setSunting({ ...sunting, keterangan: e.target.value })}
+                        disabled={menyimpanSunting}
+                      />
+                    </label>
+
+                    <label className="kolom">
+                      <span>Jumlah (Rp)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        inputMode="numeric"
+                        value={sunting.jumlah}
+                        onChange={(e) => setSunting({ ...sunting, jumlah: e.target.value })}
+                        disabled={menyimpanSunting}
+                      />
+                    </label>
+
+                    {galatSunting && <p className="galat">{galatSunting}</p>}
+
+                    <div className="aksi">
+                      <button
+                        type="submit"
+                        className="tombol-utama tombol-kecil"
+                        disabled={menyimpanSunting}
+                      >
+                        {menyimpanSunting ? "Menyimpan…" : "Simpan perubahan"}
+                      </button>
+                      <button
+                        type="button"
+                        className="tombol-batal"
+                        onClick={batalSunting}
+                        disabled={menyimpanSunting}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                </li>
+              ) : (
+                <li key={d.id} className="item">
+                  <div className="item-utama">
+                    <p className="item-keterangan">{d.keterangan}</p>
+                    <p className="item-meta">
+                      <span className="chip">{d.kategori}</span>
+                      {formatTanggal(d.tanggal)}
+                    </p>
+                  </div>
+                  <div className="item-kanan">
+                    <p className="item-jumlah">{rupiah.format(d.jumlah)}</p>
+                    {konfirmasiHapus === d.id ? (
+                      <div className="konfirmasi">
+                        <p className="konfirmasi-teks">Hapus catatan ini?</p>
+                        <div className="aksi">
+                          <button
+                            type="button"
+                            className="tombol-hapus-tegas"
+                            onClick={() => hapus(d.id)}
+                            disabled={menghapus !== null}
+                          >
+                            {menghapus === d.id ? "Menghapus…" : "Ya, hapus"}
+                          </button>
+                          <button
+                            type="button"
+                            className="tombol-batal"
+                            onClick={() => setKonfirmasiHapus(null)}
+                            disabled={menghapus !== null}
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="aksi">
+                        <button
+                          type="button"
+                          className="tombol-mini"
+                          onClick={() => mulaiSunting(d)}
+                          disabled={menghapus !== null}
+                          aria-label={`Ubah ${d.keterangan}`}
+                        >
+                          Ubah
+                        </button>
+                        <button
+                          type="button"
+                          className="tombol-hapus"
+                          onClick={() => {
+                            setSunting(null);
+                            setKonfirmasiHapus(d.id);
+                          }}
+                          disabled={menghapus !== null}
+                          aria-label={`Hapus ${d.keterangan}`}
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ),
+            )}
           </ul>
         )}
       </section>

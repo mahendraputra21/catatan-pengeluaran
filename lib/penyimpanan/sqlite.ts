@@ -60,6 +60,26 @@ export const sqlitePenyimpanan: Penyimpanan = {
     return data;
   },
 
+  async ubah(id: string, input: InputPengeluaran) {
+    const db = buka();
+    const hasil = db
+      .prepare(
+        `UPDATE pengeluaran
+            SET tanggal = @tanggal,
+                keterangan = @keterangan,
+                kategori = @kategori,
+                jumlah = @jumlah
+          WHERE id = @id`,
+      )
+      .run({ id, ...input });
+
+    if (hasil.changes === 0) return null;
+
+    return db
+      .prepare(`SELECT ${KOLOM} FROM pengeluaran WHERE id = ?`)
+      .get(id) as Pengeluaran;
+  },
+
   async hapus(id: string) {
     return buka().prepare("DELETE FROM pengeluaran WHERE id = ?").run(id).changes > 0;
   },

@@ -20,6 +20,8 @@ export type InputPengeluaran = {
 export interface Penyimpanan {
   ambilSemua(): Promise<Pengeluaran[]>;
   tambah(input: InputPengeluaran): Promise<Pengeluaran>;
+  /** null kalau catatan dengan id itu tidak ada */
+  ubah(id: string, input: InputPengeluaran): Promise<Pengeluaran | null>;
   /** true kalau benar-benar ada satu baris yang terhapus */
   hapus(id: string): Promise<boolean>;
 }
