@@ -203,6 +203,56 @@ select:disabled {
   font-size: 1.1rem;
 }
 
+.kartu-total-kepala {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kartu-total-kepala .label {
+  margin-bottom: 6px;
+}
+
+.tombol-toggle {
+  flex: none;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--teks-lembut);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.tombol-toggle:hover {
+  color: var(--aksen);
+}
+
+.kartu-total .tombol-toggle {
+  color: #ffffff;
+  opacity: 0.85;
+}
+
+.kartu-total .tombol-toggle:hover {
+  opacity: 1;
+  color: #ffffff;
+}
+
+.grafik-kepala {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.grafik-kepala .sub-judul {
+  margin: 0;
+}
+
 .panel {
   background: var(--kartu);
   border: 1px solid var(--garis);

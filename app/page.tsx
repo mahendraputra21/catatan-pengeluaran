@@ -112,6 +112,10 @@ export default function Home() {
   /** Bulan yang sedang dilihat, format "YYYY-MM". Kosong sampai tanggal di browser siap. */
   const [bulanDipilih, setBulanDipilih] = useState("");
 
+  /** Angka bisa disembunyikan sebentar, misal saat layar dilihat orang lain. */
+  const [tampilTotal, setTampilTotal] = useState(true);
+  const [tampilKategori, setTampilKategori] = useState(true);
+
   const [kategoriDaftar, setKategoriDaftar] = useState<string[]>([...KATEGORI_DEFAULT]);
   const [namaKategoriBaru, setNamaKategoriBaru] = useState("");
   const [suntingKategori, setSuntingKategori] = useState<{ lama: string; baru: string } | null>(
@@ -552,8 +556,20 @@ export default function Home() {
 
       <section className="ringkasan">
         <div className="kartu-total">
-          <p className="label">Total {namaBulan}</p>
-          <p className="angka">{rupiah.format(totalBulanIni)}</p>
+          <div className="kartu-total-kepala">
+            <p className="label">Total {namaBulan}</p>
+            <button
+              type="button"
+              className="tombol-toggle"
+              onClick={() => setTampilTotal((tampil) => !tampil)}
+              aria-pressed={!tampilTotal}
+            >
+              {tampilTotal ? "Sembunyikan" : "Tampilkan"}
+            </button>
+          </div>
+          <p className="angka">
+            {tampilTotal ? rupiah.format(totalBulanIni) : "••••••"}
+          </p>
         </div>
         <div className="kartu-jumlah">
           <p className="label">Jumlah catatan</p>
@@ -587,23 +603,37 @@ export default function Home() {
         ) : (
           <>
             <div className="grafik-blok">
-              <h3 className="sub-judul">Total per kategori</h3>
-              <ul className="grafik-kategori">
-                {perKategori.map((k) => (
-                  <li key={k.kategori}>
-                    <div className="gk-baris">
-                      <span className="gk-nama">{k.kategori}</span>
-                      <span className="gk-nilai">{rupiah.format(k.nilai)}</span>
-                    </div>
-                    <div className="gk-trek">
-                      <div
-                        className="gk-isi"
-                        style={{ width: persen(k.nilai, terbesarKategori) }}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <div className="grafik-kepala">
+                <h3 className="sub-judul">Total per kategori</h3>
+                <button
+                  type="button"
+                  className="tombol-toggle"
+                  onClick={() => setTampilKategori((tampil) => !tampil)}
+                  aria-pressed={!tampilKategori}
+                >
+                  {tampilKategori ? "Sembunyikan" : "Tampilkan"}
+                </button>
+              </div>
+              {tampilKategori ? (
+                <ul className="grafik-kategori">
+                  {perKategori.map((k) => (
+                    <li key={k.kategori}>
+                      <div className="gk-baris">
+                        <span className="gk-nama">{k.kategori}</span>
+                        <span className="gk-nilai">{rupiah.format(k.nilai)}</span>
+                      </div>
+                      <div className="gk-trek">
+                        <div
+                          className="gk-isi"
+                          style={{ width: persen(k.nilai, terbesarKategori) }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="kosong">Total per kategori disembunyikan.</p>
+              )}
             </div>
 
             <div className="grafik-blok">
