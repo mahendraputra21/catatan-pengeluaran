@@ -34,6 +34,8 @@ export const KATEGORI_CADANGAN = "Lainnya";
 export interface Penyimpanan {
   ambilSemua(): Promise<Pengeluaran[]>;
   tambah(input: InputPengeluaran): Promise<Pengeluaran>;
+  /** Simpan banyak catatan sekaligus, dipakai fitur impor CSV. */
+  tambahBanyak(input: InputPengeluaran[]): Promise<Pengeluaran[]>;
   /** null kalau catatan dengan id itu tidak ada */
   ubah(id: string, input: InputPengeluaran): Promise<Pengeluaran | null>;
   /** true kalau benar-benar ada satu baris yang terhapus */

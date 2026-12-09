@@ -94,6 +94,29 @@ export const sqlitePenyimpanan: Penyimpanan = {
     return data;
   },
 
+  async tambahBanyak(input: InputPengeluaran[]) {
+    if (input.length === 0) return [];
+
+    const db = buka();
+    const dasar = Date.now();
+    const data: Pengeluaran[] = input.map((isi, i) => ({
+      id: `${dasar}-${i.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      ...isi,
+      sumber: "impor",
+      dibuat: new Date().toISOString(),
+    }));
+
+    const masukkan = db.prepare(
+      `INSERT INTO pengeluaran (${KOLOM})
+       VALUES (@id, @tanggal, @keterangan, @kategori, @jumlah, @sumber, @dibuat)`,
+    );
+    db.transaction(() => {
+      for (const d of data) masukkan.run(d);
+    })();
+
+    return data;
+  },
+
   async ubah(id: string, input: InputPengeluaran) {
     const db = buka();
     const hasil = db

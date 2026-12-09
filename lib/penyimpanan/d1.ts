@@ -124,6 +124,36 @@ const catatan: Penyimpanan = {
     return data;
   },
 
+  async tambahBanyak(input: InputPengeluaran[]) {
+    if (input.length === 0) return [];
+
+    const db = await siapkan();
+    const dasar = Date.now();
+    const dibuat = new Date().toISOString();
+    const data: Pengeluaran[] = input.map((isi, i) => ({
+      id: `${dasar}-${i.toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+      ...isi,
+      sumber: "impor",
+      dibuat,
+    }));
+
+    // D1 membatasi jumlah perintah per batch; 50 aman dan tetap cepat.
+    for (let mulai = 0; mulai < data.length; mulai += 50) {
+      await db.batch(
+        data.slice(mulai, mulai + 50).map((d) =>
+          db
+            .prepare(
+              `INSERT INTO pengeluaran (${KOLOM})
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(d.id, d.tanggal, d.keterangan, d.kategori, d.jumlah, d.sumber, d.dibuat),
+        ),
+      );
+    }
+
+    return data;
+  },
+
   async ubah(id: string, input: InputPengeluaran) {
     const db = await siapkan();
     const hasil = await db

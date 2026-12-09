@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { parseKalimat } from "@/lib/parser";
 import {
   KATEGORI_CADANGAN,
@@ -24,6 +24,18 @@ type JawabanKategori = {
   ok?: boolean;
   pesan?: string;
   data?: string[];
+};
+
+type JawabanImpor = {
+  ok?: boolean;
+  pesan?: string;
+  data?: {
+    ditambah: number;
+    dobel: number;
+    galat: { baris: number; alasan: string }[];
+    galatLain: number;
+    kategoriBaru: string[];
+  };
 };
 
 /** Isian yang sedang disunting di dalam daftar Riwayat. */
@@ -123,6 +135,16 @@ export default function Home() {
   );
   const [konfirmasiHapusKategori, setKonfirmasiHapusKategori] = useState<string | null>(null);
   const [sibukKategori, setSibukKategori] = useState(false);
+
+  /** Tab di panel cadangan/pulihkan data. */
+  const [tabData, setTabData] = useState<"cadang" | "pulih">("cadang");
+
+  const berkasImporRef = useRef<HTMLInputElement>(null);
+  const [sibukImpor, setSibukImpor] = useState(false);
+  const [pesanImpor, setPesanImpor] = useState<{ tipe: "ok" | "galat"; teks: string } | null>(
+    null,
+  );
+  const [galatImpor, setGalatImpor] = useState<{ baris: number; alasan: string }[]>([]);
   const [pesanKategori, setPesanKategori] = useState<{
     tipe: "ok" | "galat";
     teks: string;
@@ -510,6 +532,56 @@ export default function Home() {
       setGalatSunting("Tidak bisa menghubungi server. Coba lagi sebentar.");
     } finally {
       setMenyimpanSunting(false);
+    }
+  }
+
+  async function imporCsv(e: FormEvent) {
+    e.preventDefault();
+    const berkas = berkasImporRef.current?.files?.[0];
+    if (!berkas) {
+      setPesanImpor({ tipe: "galat", teks: "Pilih file CSV dulu." });
+      return;
+    }
+    if (berkas.size > 2 * 1024 * 1024) {
+      setPesanImpor({ tipe: "galat", teks: "File terlalu besar. Maksimal 2 MB." });
+      return;
+    }
+
+    setSibukImpor(true);
+    setPesanImpor(null);
+    setGalatImpor([]);
+    try {
+      const teks = await berkas.text();
+      const jawaban = await fetch("/api/impor", {
+        method: "POST",
+        headers: { "Content-Type": "text/csv; charset=utf-8" },
+        body: teks,
+      });
+      const isi = (await jawaban.json()) as JawabanImpor;
+
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanImpor({ tipe: "galat", teks: isi.pesan ?? "Impor gagal. Coba lagi." });
+        return;
+      }
+
+      const hasil = isi.data;
+      await Promise.all([muatData(), muatKategori()]);
+      setGalatImpor(hasil.galat);
+
+      const bagian = [`${hasil.ditambah} catatan masuk.`];
+      if (hasil.dobel > 0) bagian.push(`${hasil.dobel} dilewati karena sudah ada.`);
+      if (hasil.galat.length + hasil.galatLain > 0) {
+        bagian.push(`${hasil.galat.length + hasil.galatLain} baris gagal dibaca.`);
+      }
+      if (hasil.kategoriBaru.length > 0) {
+        bagian.push(`Kategori baru: ${hasil.kategoriBaru.join(", ")}.`);
+      }
+      setPesanImpor({ tipe: "ok", teks: bagian.join(" ") });
+      if (berkasImporRef.current) berkasImporRef.current.value = "";
+    } catch {
+      setPesanImpor({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setSibukImpor(false);
     }
   }
 
@@ -1027,18 +1099,88 @@ export default function Home() {
       </section>
 
       <section className="panel">
-        <h2>Cadangkan data</h2>
-        <p className="petunjuk">
-          Unduh semua catatan dari semua bulan sebagai file CSV. Bisa dibuka di Excel atau Google
-          Sheets, dan bisa disimpan sebagai cadangan atau dipindah ke aplikasi lain.
-        </p>
-        <a className="tombol-unduh" href="/api/ekspor" download>
-          {memuat ? "Unduh CSV" : `Unduh CSV (${daftar.length} catatan)`}
-        </a>
-        <p className="petunjuk catatan-unduh">
-          File memakai pemisah titik koma (;) supaya angka tidak tertukar saat dibuka di Excel
-          Indonesia.
-        </p>
+        <h2>Cadangkan &amp; pulihkan data</h2>
+        <div className="tab-data" role="tablist" aria-label="Cadangkan atau pulihkan data">
+          <button
+            type="button"
+            role="tab"
+            id="tab-cadang"
+            aria-selected={tabData === "cadang"}
+            aria-controls="panel-cadang"
+            onClick={() => setTabData("cadang")}
+          >
+            Cadangkan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-pulih"
+            aria-selected={tabData === "pulih"}
+            aria-controls="panel-pulih"
+            onClick={() => setTabData("pulih")}
+          >
+            Pulihkan
+          </button>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-cadang"
+          aria-labelledby="tab-cadang"
+          hidden={tabData !== "cadang"}
+        >
+          <p className="petunjuk">
+            Unduh semua catatan dari semua bulan sebagai file CSV. Bisa dibuka di Excel atau Google
+            Sheets, dan bisa disimpan sebagai cadangan atau dipindah ke aplikasi lain.
+          </p>
+          <a className="tombol-unduh" href="/api/ekspor" download>
+            {memuat ? "Unduh CSV" : `Unduh CSV (${daftar.length} catatan)`}
+          </a>
+          <p className="petunjuk catatan-unduh">
+            File memakai pemisah titik koma (;) supaya angka tidak tertukar saat dibuka di Excel
+            Indonesia.
+          </p>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-pulih"
+          aria-labelledby="tab-pulih"
+          hidden={tabData !== "pulih"}
+        >
+          <p className="petunjuk">
+            Pilih file CSV hasil ekspor, atau file buatan Excel dengan kolom Tanggal, Keterangan,
+            Kategori, dan Jumlah. Catatan yang isinya sudah ada dilewati, jadi file yang sama aman
+            diimpor dua kali. Maksimal 2 MB dan 5.000 baris sekali impor.
+          </p>
+          <form onSubmit={imporCsv} className="form">
+            <input
+              ref={berkasImporRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="berkas-impor"
+              aria-label="File CSV yang akan diimpor"
+              disabled={sibukImpor}
+            />
+            <button type="submit" className="tombol-utama tombol-kecil" disabled={sibukImpor}>
+              {sibukImpor ? "Mengimpor…" : "Impor CSV"}
+            </button>
+          </form>
+          {pesanImpor && (
+            <p className={pesanImpor.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
+              {pesanImpor.teks}
+            </p>
+          )}
+          {galatImpor.length > 0 && (
+            <ul className="daftar-galat">
+              {galatImpor.map((g) => (
+                <li key={g.baris}>
+                  Baris {g.baris}: {g.alasan}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <p className="catatan">Data tersimpan di file data/pengeluaran.db di server ini.</p>
