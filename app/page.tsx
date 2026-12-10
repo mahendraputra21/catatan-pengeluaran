@@ -139,6 +139,9 @@ export default function Home() {
   /** Tab di panel cadangan/pulihkan data. */
   const [tabData, setTabData] = useState<"cadang" | "pulih">("cadang");
 
+  /** Tab di panel tambah pengeluaran. */
+  const [tabCatat, setTabCatat] = useState<"form" | "kalimat">("form");
+
   const berkasImporRef = useRef<HTMLInputElement>(null);
   const [sibukImpor, setSibukImpor] = useState(false);
   const [pesanImpor, setPesanImpor] = useState<{ tipe: "ok" | "galat"; teks: string } | null>(
@@ -732,33 +735,36 @@ export default function Home() {
       </section>
 
       <section className="panel">
-        <h2>Catat dengan kalimat</h2>
-        <p className="petunjuk">
-          Tulis seperti mengobrol, misal <em>hari ini belanja nescaffe kopi gold Rp10.000</em>.
-          Tanggal, kategori, dan nominalnya diisi otomatis — hasilnya bisa diperiksa di Riwayat.
-        </p>
-        <form onSubmit={catatCepat} className="form">
-          <textarea
-            rows={2}
-            className="teks-cepat"
-            placeholder="Contoh: kemarin bensin pertalite 50rb"
-            value={teksCepat}
-            onChange={(e) => setTeksCepat(e.target.value)}
-            disabled={memproses}
-          />
-          <button type="submit" className="tombol-utama" disabled={memproses}>
-            {memproses ? "Menyimpan…" : "Catat otomatis"}
-          </button>
-        </form>
-        {pesanCepat && (
-          <p className={pesanCepat.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
-            {pesanCepat.teks}
-          </p>
-        )}
-      </section>
-
-      <section className="panel">
         <h2>Tambah pengeluaran</h2>
+        <div className="tab-data" role="tablist" aria-label="Cara mencatat pengeluaran">
+          <button
+            type="button"
+            role="tab"
+            id="tab-form"
+            aria-selected={tabCatat === "form"}
+            aria-controls="panel-form"
+            onClick={() => setTabCatat("form")}
+          >
+            Tambah Pengeluaran
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-kalimat"
+            aria-selected={tabCatat === "kalimat"}
+            aria-controls="panel-kalimat"
+            onClick={() => setTabCatat("kalimat")}
+          >
+            Catat dengan Kalimat
+          </button>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-form"
+          aria-labelledby="tab-form"
+          hidden={tabCatat !== "form"}
+        >
         <form onSubmit={tambah} className="form">
           <div className="baris">
             <label className="kolom">
@@ -818,6 +824,37 @@ export default function Home() {
             {mengirim ? "Menyimpan…" : "Simpan pengeluaran"}
           </button>
         </form>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-kalimat"
+          aria-labelledby="tab-kalimat"
+          hidden={tabCatat !== "kalimat"}
+        >
+          <p className="petunjuk">
+            Tulis seperti mengobrol, misal <em>hari ini belanja nescaffe kopi gold Rp10.000</em>.
+            Tanggal, kategori, dan nominalnya diisi otomatis — hasilnya bisa diperiksa di Riwayat.
+          </p>
+          <form onSubmit={catatCepat} className="form">
+            <textarea
+              rows={2}
+              className="teks-cepat"
+              placeholder="Contoh: kemarin bensin pertalite 50rb"
+              value={teksCepat}
+              onChange={(e) => setTeksCepat(e.target.value)}
+              disabled={memproses}
+            />
+            <button type="submit" className="tombol-utama" disabled={memproses}>
+              {memproses ? "Menyimpan…" : "Catat otomatis"}
+            </button>
+          </form>
+          {pesanCepat && (
+            <p className={pesanCepat.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
+              {pesanCepat.teks}
+            </p>
+          )}
+        </div>
       </section>
 
       <section className="panel">
