@@ -125,8 +125,8 @@ export default function Home() {
   const [bulanDipilih, setBulanDipilih] = useState("");
 
   /** Angka bisa disembunyikan sebentar, misal saat layar dilihat orang lain. */
-  const [tampilTotal, setTampilTotal] = useState(true);
-  const [tampilKategori, setTampilKategori] = useState(true);
+  const [tampilTotal, setTampilTotal] = useState(false);
+  const [tampilKategori, setTampilKategori] = useState(false);
 
   const [kategoriDaftar, setKategoriDaftar] = useState<string[]>([...KATEGORI_DEFAULT]);
   const [namaKategoriBaru, setNamaKategoriBaru] = useState("");
