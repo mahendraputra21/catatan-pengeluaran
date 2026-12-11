@@ -192,6 +192,9 @@ export default function Home() {
 
   /** Tab di panel tambah pengeluaran. */
   const [tabCatat, setTabCatat] = useState<"form" | "kalimat" | "struk">("form");
+
+  /** Tab di panel kategori dan riwayat. */
+  const [tabKategoriRiwayat, setTabKategoriRiwayat] = useState<"kategori" | "riwayat">("riwayat");
   const berkasStrukRef = useRef<HTMLInputElement>(null);
   const [gambarStruk, setGambarStruk] = useState<{
     base64: string;
@@ -1187,7 +1190,36 @@ export default function Home() {
       </section>
 
       <section className="panel">
-        <h2>Kategori</h2>
+        <h2>Kategori &amp; Riwayat</h2>
+        <div className="tab-data" role="tablist" aria-label="Kategori atau riwayat">
+          <button
+            type="button"
+            role="tab"
+            id="tab-riwayat"
+            aria-selected={tabKategoriRiwayat === "riwayat"}
+            aria-controls="panel-riwayat"
+            onClick={() => setTabKategoriRiwayat("riwayat")}
+          >
+            Riwayat
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-kategori"
+            aria-selected={tabKategoriRiwayat === "kategori"}
+            aria-controls="panel-kategori"
+            onClick={() => setTabKategoriRiwayat("kategori")}
+          >
+            Kategori
+          </button>
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-kategori"
+          aria-labelledby="tab-kategori"
+          hidden={tabKategoriRiwayat !== "kategori"}
+        >
         <p className="petunjuk">
           Kategori dipakai di pilihan form dan di grafik. Ganti nama ikut mengubah catatan lama;
           menghapus memindahkan catatan lama ke {KATEGORI_CADANGAN}.
@@ -1307,10 +1339,15 @@ export default function Home() {
             {pesanKategori.teks}
           </p>
         )}
-      </section>
+        </div>
 
-      <section className="panel">
-        <h2>Riwayat {namaBulan}</h2>
+        <div
+          role="tabpanel"
+          id="panel-riwayat"
+          aria-labelledby="tab-riwayat"
+          hidden={tabKategoriRiwayat !== "riwayat"}
+        >
+        <h3 className="sub-judul">Riwayat {namaBulan}</h3>
         {memuat ? (
           <p className="kosong">Memuat data…</p>
         ) : urut.length === 0 ? (
@@ -1462,6 +1499,7 @@ export default function Home() {
             )}
           </ul>
         )}
+        </div>
       </section>
 
       <section className="panel">
