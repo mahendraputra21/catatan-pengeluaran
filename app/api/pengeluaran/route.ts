@@ -5,7 +5,7 @@ import { pesanRamah } from "@/lib/pesan-error";
 export const runtime = "nodejs";
 
 type HasilValidasi =
-  | { ok: true; id: string; isi: { tanggal: string; keterangan: string; kategori: string; jumlah: number } }
+  | { ok: true; id: string; isi: { tanggal: string; keterangan: string; kategori: string; jumlah: number; sumber?: "teks" | "foto" } }
   | { ok: false; jawaban: NextResponse };
 
 /** Aturan isian sama untuk catatan baru maupun yang disunting. */
@@ -53,10 +53,12 @@ function periksaIsian(mentah: unknown): HasilValidasi {
     };
   }
 
+  const sumber = isi.sumber === "foto" ? "foto" : "teks";
+
   return {
     ok: true,
     id,
-    isi: { tanggal, keterangan, kategori, jumlah: Math.round(jumlah) },
+    isi: { tanggal, keterangan, kategori, jumlah: Math.round(jumlah), sumber },
   };
 }
 

@@ -80,7 +80,7 @@ export const sqlitePenyimpanan: Penyimpanan = {
     const data: Pengeluaran = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       ...input,
-      sumber: "teks",
+      sumber: input.sumber === "foto" ? "foto" : "teks",
       dibuat: new Date().toISOString(),
     };
 

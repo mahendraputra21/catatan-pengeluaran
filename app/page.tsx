@@ -38,6 +38,26 @@ type JawabanImpor = {
   };
 };
 
+type JawabanScan = {
+  ok?: boolean;
+  pesan?: string;
+  data?: {
+    tanggal: string;
+    keterangan: string;
+    kategori: string;
+    jumlah: number;
+    ringkasanItem?: string;
+  };
+};
+
+type DrafStruk = {
+  tanggal: string;
+  keterangan: string;
+  kategori: string;
+  jumlah: string;
+  ringkasanItem?: string;
+};
+
 /** Isian yang sedang disunting di dalam daftar Riwayat. */
 type DrafSunting = {
   id: string;
@@ -96,6 +116,37 @@ function formatTanggal(iso: string) {
   });
 }
 
+/** Perkecil foto struk di browser agar unggahan cepat dan hemat kuota. */
+async function kompresGambar(file: File): Promise<{ base64: string; mimeType: string; pratinjau: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Gagal memuat gambar"));
+      el.src = url;
+    });
+
+    const maks = 1280;
+    const skala = Math.min(1, maks / Math.max(img.width, img.height));
+    const lebar = Math.max(1, Math.round(img.width * skala));
+    const tinggi = Math.max(1, Math.round(img.height * skala));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = lebar;
+    canvas.height = tinggi;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas tidak tersedia");
+    ctx.drawImage(img, 0, 0, lebar, tinggi);
+
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    const base64 = dataUrl.split(",")[1] ?? "";
+    return { base64, mimeType: "image/jpeg", pratinjau: dataUrl };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export default function Home() {
   const [daftar, setDaftar] = useState<Pengeluaran[]>([]);
   const [memuat, setMemuat] = useState(true);
@@ -140,7 +191,19 @@ export default function Home() {
   const [tabData, setTabData] = useState<"cadang" | "pulih">("cadang");
 
   /** Tab di panel tambah pengeluaran. */
-  const [tabCatat, setTabCatat] = useState<"form" | "kalimat">("form");
+  const [tabCatat, setTabCatat] = useState<"form" | "kalimat" | "struk">("form");
+  const berkasStrukRef = useRef<HTMLInputElement>(null);
+  const [gambarStruk, setGambarStruk] = useState<{
+    base64: string;
+    mimeType: string;
+    pratinjau: string;
+  } | null>(null);
+  const [memindaiStruk, setMemindaiStruk] = useState(false);
+  const [menyimpanStruk, setMenyimpanStruk] = useState(false);
+  const [drafStruk, setDrafStruk] = useState<DrafStruk | null>(null);
+  const [pesanStruk, setPesanStruk] = useState<{ tipe: "ok" | "galat"; teks: string } | null>(
+    null,
+  );
 
   const berkasImporRef = useRef<HTMLInputElement>(null);
   const [sibukImpor, setSibukImpor] = useState(false);
@@ -538,6 +601,115 @@ export default function Home() {
     }
   }
 
+  async function pilihBerkasStruk(file: File | undefined) {
+    setPesanStruk(null);
+    setDrafStruk(null);
+    if (!file) {
+      setGambarStruk(null);
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      setPesanStruk({ tipe: "galat", teks: "Pilih file gambar struk (JPG, PNG, WebP)." });
+      return;
+    }
+    try {
+      const hasil = await kompresGambar(file);
+      setGambarStruk(hasil);
+    } catch {
+      setPesanStruk({ tipe: "galat", teks: "Gambar tidak bisa dibaca. Coba foto ulang." });
+    }
+  }
+
+  async function pindaiStruk() {
+    if (!gambarStruk || memindaiStruk) return;
+    setMemindaiStruk(true);
+    setPesanStruk(null);
+    try {
+      const jawaban = await fetch("/api/scan-struk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gambarBase64: gambarStruk.base64,
+          mimeType: gambarStruk.mimeType,
+          kategoriDaftar,
+          tanggalHariIni: tanggalHariIni(),
+        }),
+      });
+      const isi = (await jawaban.json()) as JawabanScan;
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanStruk({
+          tipe: "galat",
+          teks: isi.pesan ?? "Struk gagal dibaca. Coba foto yang lebih jelas.",
+        });
+        return;
+      }
+
+      setDrafStruk({
+        tanggal: isi.data.tanggal,
+        keterangan: isi.data.keterangan,
+        kategori: isi.data.kategori,
+        jumlah: String(isi.data.jumlah),
+        ringkasanItem: isi.data.ringkasanItem,
+      });
+    } catch {
+      setPesanStruk({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setMemindaiStruk(false);
+    }
+  }
+
+  async function simpanStruk(e: FormEvent) {
+    e.preventDefault();
+    if (!drafStruk || menyimpanStruk) return;
+    const angka = Number(drafStruk.jumlah);
+    if (!drafStruk.keterangan.trim()) {
+      setPesanStruk({ tipe: "galat", teks: "Keterangan belum diisi." });
+      return;
+    }
+    if (!Number.isFinite(angka) || angka <= 0) {
+      setPesanStruk({ tipe: "galat", teks: "Jumlah harus lebih dari 0." });
+      return;
+    }
+
+    setMenyimpanStruk(true);
+    setPesanStruk(null);
+    try {
+      const jawaban = await fetch("/api/pengeluaran", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tanggal: drafStruk.tanggal || tanggalHariIni(),
+          keterangan: drafStruk.keterangan.trim(),
+          kategori: drafStruk.kategori || KATEGORI_CADANGAN,
+          jumlah: Math.round(angka),
+          sumber: "foto",
+        }),
+      });
+      const isi = (await jawaban.json()) as JawabanSimpan;
+      if (!jawaban.ok || !isi.ok || !isi.data) {
+        setPesanStruk({ tipe: "galat", teks: isi.pesan ?? "Catatan gagal disimpan." });
+        return;
+      }
+
+      const baru = isi.data;
+      setDaftar((lama) => [...lama, baru]);
+      tampilkanBulan(baru.tanggal);
+      setDrafStruk(null);
+      setGambarStruk(null);
+      if (berkasStrukRef.current) berkasStrukRef.current.value = "";
+      setPesanStruk({
+        tipe: "ok",
+        teks: `Tersimpan dari struk: ${baru.keterangan} · ${baru.kategori} · ${rupiah.format(
+          baru.jumlah,
+        )}`,
+      });
+    } catch {
+      setPesanStruk({ tipe: "galat", teks: "Tidak bisa menghubungi server. Coba lagi." });
+    } finally {
+      setMenyimpanStruk(false);
+    }
+  }
+
   async function imporCsv(e: FormEvent) {
     e.preventDefault();
     const berkas = berkasImporRef.current?.files?.[0];
@@ -757,6 +929,16 @@ export default function Home() {
           >
             Catat dengan Kalimat
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-struk"
+            aria-selected={tabCatat === "struk"}
+            aria-controls="panel-struk"
+            onClick={() => setTabCatat("struk")}
+          >
+            Scan Struk
+          </button>
         </div>
 
         <div
@@ -852,6 +1034,153 @@ export default function Home() {
           {pesanCepat && (
             <p className={pesanCepat.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
               {pesanCepat.teks}
+            </p>
+          )}
+        </div>
+
+        <div
+          role="tabpanel"
+          id="panel-struk"
+          aria-labelledby="tab-struk"
+          hidden={tabCatat !== "struk"}
+        >
+          <p className="petunjuk">
+            Foto atau unggah struk belanja. Total, tanggal, dan kategorinya dibaca otomatis lalu
+            bisa kamu periksa sebelum disimpan.
+          </p>
+
+          <div className="form">
+            <label className="kolom">
+              <span>Foto / Gambar Struk</span>
+              <input
+                ref={berkasStrukRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="berkas-impor"
+                onChange={(e) => void pilihBerkasStruk(e.target.files?.[0])}
+                disabled={memindaiStruk || menyimpanStruk}
+              />
+            </label>
+
+            {gambarStruk && (
+              <div className="pratinjau-struk">
+                <img src={gambarStruk.pratinjau} alt="Pratinjau struk belanja" />
+              </div>
+            )}
+
+            {gambarStruk && !drafStruk && (
+              <div className="tombol-baris">
+                <button
+                  type="button"
+                  className="tombol-utama"
+                  onClick={() => void pindaiStruk()}
+                  disabled={memindaiStruk}
+                >
+                  {memindaiStruk ? "Membaca struk…" : "Baca Struk"}
+                </button>
+                <button
+                  type="button"
+                  className="tombol-sekunder"
+                  onClick={() => {
+                    setGambarStruk(null);
+                    setPesanStruk(null);
+                    if (berkasStrukRef.current) berkasStrukRef.current.value = "";
+                  }}
+                  disabled={memindaiStruk}
+                >
+                  Ganti foto
+                </button>
+              </div>
+            )}
+          </div>
+
+          {drafStruk && (
+            <form onSubmit={simpanStruk} className="form" style={{ marginTop: "12px" }}>
+              {drafStruk.ringkasanItem && (
+                <p className="petunjuk">Terbaca item: {drafStruk.ringkasanItem}</p>
+              )}
+              <div className="baris">
+                <label className="kolom">
+                  <span>Tanggal</span>
+                  <input
+                    type="date"
+                    value={drafStruk.tanggal}
+                    onChange={(e) =>
+                      setDrafStruk((d) => (d ? { ...d, tanggal: e.target.value } : d))
+                    }
+                    disabled={menyimpanStruk}
+                    required
+                  />
+                </label>
+                <label className="kolom">
+                  <span>Kategori</span>
+                  <select
+                    value={
+                      kategoriDaftar.includes(drafStruk.kategori)
+                        ? drafStruk.kategori
+                        : (kategoriDaftar[0] ?? KATEGORI_CADANGAN)
+                    }
+                    onChange={(e) =>
+                      setDrafStruk((d) => (d ? { ...d, kategori: e.target.value } : d))
+                    }
+                    disabled={menyimpanStruk}
+                  >
+                    {kategoriDaftar.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="kolom">
+                <span>Keterangan</span>
+                <input
+                  type="text"
+                  value={drafStruk.keterangan}
+                  onChange={(e) =>
+                    setDrafStruk((d) => (d ? { ...d, keterangan: e.target.value } : d))
+                  }
+                  disabled={menyimpanStruk}
+                />
+              </label>
+
+              <label className="kolom">
+                <span>Jumlah (Rp)</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={drafStruk.jumlah}
+                  onChange={(e) =>
+                    setDrafStruk((d) => (d ? { ...d, jumlah: e.target.value } : d))
+                  }
+                  disabled={menyimpanStruk}
+                />
+              </label>
+
+              <div className="tombol-baris">
+                <button type="submit" className="tombol-utama" disabled={menyimpanStruk}>
+                  {menyimpanStruk ? "Menyimpan…" : "Simpan pengeluaran"}
+                </button>
+                <button
+                  type="button"
+                  className="tombol-sekunder"
+                  onClick={() => void pindaiStruk()}
+                  disabled={memindaiStruk || menyimpanStruk}
+                >
+                  {memindaiStruk ? "Membaca…" : "Baca ulang"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {pesanStruk && (
+            <p className={pesanStruk.tipe === "ok" ? "pesan-cepat ok" : "pesan-cepat galat"}>
+              {pesanStruk.teks}
             </p>
           )}
         </div>

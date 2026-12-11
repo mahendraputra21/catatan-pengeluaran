@@ -15,6 +15,7 @@ export type InputPengeluaran = {
   keterangan: string;
   kategori: string;
   jumlah: number;
+  sumber?: "teks" | "foto" | string;
 };
 
 /** Kategori bawaan saat aplikasi pertama kali dipakai. */
