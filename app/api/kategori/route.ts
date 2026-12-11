@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { penyimpanan } from "@/lib/penyimpanan";
 import { KATEGORI_CADANGAN } from "@/lib/penyimpanan/jenis";
 import { pesanRamah } from "@/lib/pesan-error";
+import { cekSesi } from "@/lib/sesi";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,10 @@ function periksaNama(nama: string, daftar: string[], kecuali?: string): string |
   return null;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   try {
     const simpan = await penyimpanan();
     const data = await simpan.ambilKategori();
@@ -51,6 +55,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const isi = await bacaJson(request);
   if (!isi) return galat("Data yang dikirim tidak bisa dibaca.");
 
@@ -71,6 +78,9 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const isi = await bacaJson(request);
   if (!isi) return galat("Data yang dikirim tidak bisa dibaca.");
 
@@ -96,6 +106,9 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const nama = rapikan(new URL(request.url).searchParams.get("nama"));
   if (!nama) return galat("Kategori yang mau dihapus tidak disebutkan.");
   if (nama === KATEGORI_CADANGAN) {

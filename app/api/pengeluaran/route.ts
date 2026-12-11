@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { penyimpanan } from "@/lib/penyimpanan";
 import { pesanRamah } from "@/lib/pesan-error";
+import { cekSesi } from "@/lib/sesi";
 
 export const runtime = "nodejs";
 
@@ -70,7 +71,10 @@ async function bacaJson(request: Request): Promise<unknown> {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   try {
     const simpan = await penyimpanan();
     const data = await simpan.ambilSemua();
@@ -85,6 +89,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const mentah = await bacaJson(request);
   if (mentah === undefined) {
     return NextResponse.json(
@@ -107,6 +114,9 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const mentah = await bacaJson(request);
   if (mentah === undefined) {
     return NextResponse.json(
@@ -142,6 +152,9 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const id = new URL(request.url).searchParams.get("id")?.trim() ?? "";
   if (!id) {
     return NextResponse.json({ ok: false, pesan: "ID catatan tidak ada." }, { status: 400 });

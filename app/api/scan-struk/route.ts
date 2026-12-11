@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { KATEGORI_CADANGAN, KATEGORI_DEFAULT } from "@/lib/penyimpanan/jenis";
+import { cekSesi } from "@/lib/sesi";
 
 export const runtime = "nodejs";
 
@@ -71,6 +72,9 @@ function pesanGalatGemini(status: number): string {
 }
 
 export async function POST(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const apiKey = await ambilApiKey();
   if (!apiKey) {
     return NextResponse.json(

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { penyimpanan } from "@/lib/penyimpanan";
 import { pesanRamah } from "@/lib/pesan-error";
+import { cekSesi } from "@/lib/sesi";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,10 @@ function tanggalHariIni() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   try {
     const simpan = await penyimpanan();
     const data = await simpan.ambilSemua();

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { penyimpanan } from "@/lib/penyimpanan";
 import { pesanRamah } from "@/lib/pesan-error";
+import { cekSesi } from "@/lib/sesi";
 import {
   BATAS_BYTE,
   MAKS_GALAT,
@@ -34,6 +35,9 @@ async function bacaTeks(request: Request): Promise<string> {
 }
 
 export async function POST(request: Request) {
+  const terkunci = await cekSesi(request);
+  if (terkunci) return terkunci;
+
   const teks = await bacaTeks(request);
 
   if (!teks.trim()) {

@@ -152,6 +152,12 @@ export default function Home() {
   const [memuat, setMemuat] = useState(true);
   const [pesanSistem, setPesanSistem] = useState<string | null>(null);
 
+  /** Sesi PIN. Halaman dan semua API terkunci sampai PIN benar. */
+  const [sesi, setSesi] = useState<"memuat" | "terkunci" | "masuk">("memuat");
+  const [pinIsi, setPinIsi] = useState("");
+  const [pesanPin, setPesanPin] = useState<string | null>(null);
+  const [sibukPin, setSibukPin] = useState(false);
+
   const [tanggal, setTanggal] = useState("");
   const [keterangan, setKeterangan] = useState("");
   const [kategori, setKategori] = useState<string>(KATEGORI_DEFAULT[0]);
@@ -242,11 +248,41 @@ export default function Home() {
     setBulanDipilih(tanggalHariIni().slice(0, 7));
   }, []);
 
+  /** Tanya server: sesi masih sah, atau perlu PIN lagi? */
+  useEffect(() => {
+    let batal = false;
+    void (async () => {
+      try {
+        const jawaban = await fetch("/api/masuk", { cache: "no-store" });
+        const isi = (await jawaban.json()) as { masuk?: boolean; terpasang?: boolean };
+        if (batal) return;
+
+        if (isi.masuk) {
+          setSesi("masuk");
+          return;
+        }
+        setSesi("terkunci");
+        if (!isi.terpasang) setPesanPin("PIN belum diatur di server. Isi APP_PIN dulu.");
+      } catch {
+        if (batal) return;
+        setSesi("terkunci");
+        setPesanPin("Tidak bisa menghubungi server. Coba muat ulang halaman ini.");
+      }
+    })();
+    return () => {
+      batal = true;
+    };
+  }, []);
+
   const muatData = useCallback(async () => {
     setMemuat(true);
     setPesanSistem(null);
     try {
       const jawaban = await fetch("/api/pengeluaran", { cache: "no-store" });
+      if (jawaban.status === 401) {
+        setSesi("terkunci");
+        return;
+      }
       const isi = (await jawaban.json()) as JawabanApi;
       if (isi.ok) {
         setDaftar(isi.data ?? []);
@@ -261,8 +297,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (sesi !== "masuk") return;
     void muatData();
-  }, [muatData]);
+  }, [sesi, muatData]);
 
   const muatKategori = useCallback(async () => {
     try {
@@ -275,8 +312,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (sesi !== "masuk") return;
     void muatKategori();
-  }, [muatKategori]);
+  }, [sesi, muatKategori]);
 
   // Pilihan pengguna; sebelum efek pertama jalan, pakai bulan berjalan.
   const awalanBulan = bulanDipilih || tanggalHariIni().slice(0, 7);
@@ -341,6 +379,48 @@ export default function Home() {
   function tampilkanBulan(tanggalCatatan: string) {
     const bulan = tanggalCatatan.slice(0, 7);
     if (/^\d{4}-\d{2}$/.test(bulan) && bulan !== awalanBulan) setBulanDipilih(bulan);
+  }
+
+  async function masukDenganPin(e: FormEvent) {
+    e.preventDefault();
+    if (sibukPin) return;
+
+    setSibukPin(true);
+    setPesanPin(null);
+    try {
+      const jawaban = await fetch("/api/masuk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinIsi }),
+      });
+      const isi = (await jawaban.json()) as { ok?: boolean; pesan?: string };
+
+      if (!jawaban.ok || !isi.ok) {
+        setPesanPin(isi.pesan ?? "PIN salah. Coba lagi.");
+        setPinIsi("");
+        return;
+      }
+
+      setPinIsi("");
+      setSesi("masuk");
+    } catch {
+      setPesanPin("Tidak bisa menghubungi server. Coba lagi.");
+    } finally {
+      setSibukPin(false);
+    }
+  }
+
+  async function keluarAplikasi() {
+    try {
+      await fetch("/api/keluar", { method: "POST" });
+    } catch {
+      // Abaikan; halaman tetap dikunci di sisi ini.
+    }
+    setDaftar([]);
+    setKategoriDaftar([...KATEGORI_DEFAULT]);
+    setPinIsi("");
+    setPesanPin(null);
+    setSesi("terkunci");
   }
 
   async function tambah(e: FormEvent) {
@@ -803,6 +883,55 @@ export default function Home() {
     }
   }
 
+  if (sesi !== "masuk") {
+    return (
+      <main className="halaman halaman-kunci">
+        <header className="kepala">
+          <div>
+            <h1>Catatan Pengeluaran</h1>
+            <p className="sub">Catat pengeluaran harian, lihat totalnya langsung.</p>
+          </div>
+        </header>
+
+        <section className="panel panel-kunci">
+          {sesi === "memuat" ? (
+            <p className="kosong">Memeriksa sesi…</p>
+          ) : (
+            <>
+              <h2>Masukkan PIN</h2>
+              <p className="petunjuk">
+                Data pengeluaran terkunci. Masukkan PIN untuk membuka aplikasi.
+              </p>
+              <form onSubmit={masukDenganPin} className="form">
+                <label className="kolom">
+                  <span>PIN</span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="current-password"
+                    pattern="[0-9]*"
+                    maxLength={12}
+                    placeholder="••••••"
+                    className="isi-pin"
+                    value={pinIsi}
+                    onChange={(e) => setPinIsi(e.target.value)}
+                    disabled={sibukPin}
+                    autoFocus
+                    required
+                  />
+                </label>
+                {pesanPin && <p className="galat">{pesanPin}</p>}
+                <button type="submit" className="tombol-utama" disabled={sibukPin}>
+                  {sibukPin ? "Memeriksa…" : "Buka"}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="halaman">
       <header className="kepala">
@@ -810,7 +939,12 @@ export default function Home() {
           <h1>Catatan Pengeluaran</h1>
           <p className="sub">Catat pengeluaran harian, lihat totalnya langsung.</p>
         </div>
-        {lencana && <span className="lencana">{lencana}</span>}
+        <div className="kepala-aksi">
+          {lencana && <span className="lencana">{lencana}</span>}
+          <button type="button" className="tombol-keluar" onClick={() => void keluarAplikasi()}>
+            Keluar
+          </button>
+        </div>
       </header>
 
       {pesanSistem && (
