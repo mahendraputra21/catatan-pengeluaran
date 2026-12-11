@@ -3,6 +3,15 @@ import { KATEGORI_CADANGAN, KATEGORI_DEFAULT } from "@/lib/penyimpanan/jenis";
 
 export const runtime = "nodejs";
 
+/** Gemini menonaktifkan model lama untuk API key baru, jadi coba beberapa model. */
+const KANDIDAT_MODEL = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+] as const;
+let modelTerpilih = "";
+
 const BATAS_BASE64 = 6 * 1024 * 1024; // ~4.5 MB gambar
 const TIPE_DIIZINKAN = new Set([
   "image/jpeg",
@@ -46,6 +55,19 @@ function bersihkanJson(teks: string): string {
     return trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   }
   return trimmed;
+}
+
+function pesanGalatGemini(status: number): string {
+  if (status === 400 || status === 401 || status === 403) {
+    return "Gemini menolak API key. Cek GEMINI_API_KEY di server.";
+  }
+  if (status === 404) {
+    return "Model Gemini tidak ditemukan untuk API key ini.";
+  }
+  if (status === 429) {
+    return "Kuota Gemini habis atau terlalu banyak permintaan. Coba lagi nanti.";
+  }
+  return `Gagal membaca struk lewat Gemini API (kode ${status}). Coba lagi.`;
 }
 
 export async function POST(request: Request) {
@@ -121,33 +143,67 @@ export async function POST(request: Request) {
   ].join("\n");
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: instruksi },
-                { inline_data: { mime_type: mimeType, data: gambarBase64 } },
-              ],
-            },
+    const isiPermintaan = JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: instruksi },
+            { inline_data: { mime_type: mimeType, data: gambarBase64 } },
           ],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: "application/json",
       },
-    );
+    });
+
+    const urutanModel = [...new Set([modelTerpilih, ...KANDIDAT_MODEL].filter(Boolean))];
+    let res: Response | null = null;
+
+    for (const model of urutanModel) {
+      const percobaan = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: isiPermintaan,
+        },
+      );
+      if (percobaan.ok) {
+        modelTerpilih = model;
+        res = percobaan;
+        break;
+      }
+      const detail = await percobaan.text();
+      console.error("[scan-struk] Gemini API error:", model, percobaan.status, detail);
+      // Model tidak tersedia untuk API key ini: coba model berikutnya.
+      if (percobaan.status !== 404) {
+        res = new Response(detail, { status: percobaan.status });
+        break;
+      }
+    }
+
+    if (!res) {
+      return NextResponse.json(
+        {
+          ok: false,
+          pesan: "Tidak ada model Gemini yang tersedia untuk API key ini.",
+          kodeGemini: 404,
+        },
+        { status: 502 },
+      );
+    }
 
     if (!res.ok) {
       const detail = await res.text();
       console.error("[scan-struk] Gemini API error:", res.status, detail);
       return NextResponse.json(
-        { ok: false, pesan: "Gagal membaca struk lewat Gemini API. Cek API key atau coba lagi." },
+        {
+          ok: false,
+          pesan: pesanGalatGemini(res.status),
+          kodeGemini: res.status,
+        },
         { status: 502 },
       );
     }
