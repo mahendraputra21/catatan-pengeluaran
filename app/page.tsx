@@ -219,6 +219,24 @@ export default function Home() {
     teks: string;
   } | null>(null);
 
+  /** Lencana kanan atas: preview tulis "preview", lokal tulis "SQLite lokal", production disembunyikan. */
+  const [lencana, setLencana] = useState<string | null>(null);
+
+  useEffect(() => {
+    const host = window.location.hostname;
+    if (host.includes("preview")) {
+      setLencana("preview");
+    } else if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.startsWith("pv-") ||
+      host.includes(".agent")
+    ) {
+      setLencana("SQLite lokal");
+    }
+    // Selain itu (production): lencana tetap null, jadi tidak tampil.
+  }, []);
+
   useEffect(() => {
     setTanggal(tanggalHariIni());
     setBulanDipilih(tanggalHariIni().slice(0, 7));
@@ -792,7 +810,7 @@ export default function Home() {
           <h1>Catatan Pengeluaran</h1>
           <p className="sub">Catat pengeluaran harian, lihat totalnya langsung.</p>
         </div>
-        <span className="lencana">SQLite lokal</span>
+        {lencana && <span className="lencana">{lencana}</span>}
       </header>
 
       {pesanSistem && (
