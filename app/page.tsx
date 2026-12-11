@@ -1605,7 +1605,6 @@ export default function Home() {
         </div>
       </section>
 
-      <p className="catatan">Data tersimpan di file data/pengeluaran.db di server ini.</p>
     </main>
   );
 }
