@@ -10,6 +10,14 @@ import { NextResponse } from "next/server";
 export const NAMA_COOKIE = "cp_sesi";
 export const UMUR_COOKIE = 60 * 60 * 24 * 30; // 30 hari, dalam detik
 
+/**
+ * PIN cadangan untuk mode lokal saja: dipakai kalau APP_PIN kosong dan
+ * NODE_ENV bukan "production". Di production PIN ini tidak pernah aktif.
+ */
+export const PIN_DEV = "123456";
+
+const MODE_LOKAL = process.env.NODE_ENV !== "production";
+
 /** Batas percobaan PIN salah: 5 kali per 10 menit untuk satu alamat IP. */
 const MAKS_SALAH = 5;
 const JEDA_MS = 10 * 60 * 1000;
@@ -32,8 +40,16 @@ async function envServer(nama: string): Promise<string> {
 }
 
 /** PIN yang dipakai sekarang. String kosong berarti belum diatur. */
-export function pinServer(): Promise<string> {
-  return envServer("APP_PIN");
+export async function pinServer(): Promise<string> {
+  const pin = await envServer("APP_PIN");
+  if (pin) return pin;
+  return MODE_LOKAL ? PIN_DEV : "";
+}
+
+/** true kalau APP_PIN kosong dan aplikasi sedang jalan di mode lokal. */
+export async function pinDevAktif(): Promise<boolean> {
+  if (!MODE_LOKAL) return false;
+  return !(await envServer("APP_PIN"));
 }
 
 function base64url(data: ArrayBuffer) {

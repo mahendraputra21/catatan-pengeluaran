@@ -156,6 +156,8 @@ export default function Home() {
   const [sesi, setSesi] = useState<"memuat" | "terkunci" | "masuk">("memuat");
   const [pinIsi, setPinIsi] = useState("");
   const [pesanPin, setPesanPin] = useState<string | null>(null);
+  /** Diisi server hanya di mode lokal saat APP_PIN kosong. */
+  const [pinDev, setPinDev] = useState<string | null>(null);
   const [sibukPin, setSibukPin] = useState(false);
 
   const [tanggal, setTanggal] = useState("");
@@ -254,9 +256,14 @@ export default function Home() {
     void (async () => {
       try {
         const jawaban = await fetch("/api/masuk", { cache: "no-store" });
-        const isi = (await jawaban.json()) as { masuk?: boolean; terpasang?: boolean };
+        const isi = (await jawaban.json()) as {
+          masuk?: boolean;
+          terpasang?: boolean;
+          pinDev?: string | null;
+        };
         if (batal) return;
 
+        setPinDev(isi.pinDev ?? null);
         if (isi.masuk) {
           setSesi("masuk");
           return;
@@ -902,6 +909,12 @@ export default function Home() {
               <p className="petunjuk">
                 Data pengeluaran terkunci. Masukkan PIN untuk membuka aplikasi.
               </p>
+              {pinDev && (
+                <p className="catatan-dev">
+                  Mode lokal: <code>APP_PIN</code> kosong, jadi PIN dev <code>{pinDev}</code> yang
+                  berlaku.
+                </p>
+              )}
               <form onSubmit={masukDenganPin} className="form">
                 <label className="kolom">
                   <span>PIN</span>

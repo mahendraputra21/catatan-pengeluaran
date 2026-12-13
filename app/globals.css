@@ -839,6 +839,16 @@ select:focus {
   text-align: center;
 }
 
+.catatan-dev {
+  margin: 0 0 14px;
+  font-size: 0.78rem;
+  color: var(--teks-lembut);
+  background: #f8fafc;
+  border: 1px dashed var(--garis);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+
 .kepala-aksi {
   display: flex;
   align-items: center;

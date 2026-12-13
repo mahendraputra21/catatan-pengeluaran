@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   NAMA_COOKIE,
+  PIN_DEV,
   UMUR_COOKIE,
   alamatIp,
   buatToken,
@@ -8,6 +9,7 @@ import {
   lupakanSalah,
   menitTersisa,
   pinCocok,
+  pinDevAktif,
   pinServer,
   sisaPercobaan,
   sudahMasuk,
@@ -18,11 +20,14 @@ export const runtime = "nodejs";
 /** Menjawab apakah PIN sudah diatur dan apakah cookie sesi masih sah. */
 export async function GET(request: Request) {
   const pin = await pinServer();
+  const devAktif = pin ? await pinDevAktif() : false;
   return NextResponse.json(
     {
       ok: true,
       terpasang: Boolean(pin),
       masuk: pin ? await sudahMasuk(request) : false,
+      // Hanya terisi di mode lokal: halaman menampilkan catatan kecil.
+      pinDev: devAktif ? PIN_DEV : null,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
